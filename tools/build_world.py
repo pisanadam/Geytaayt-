@@ -2,6 +2,7 @@
 """Tüm Keçiören: OSM karoları + Terrarium DEM -> game/data/
 Kullanım: python3 tools/build_world.py <osm_karo_klasoru> <dem_klasoru> <boundary.geojson>
 Veri: © OpenStreetMap katkıcıları (ODbL) · Yükseklik: AWS Terrain Tiles (SRTM)."""
+import base64
 import sys, os, glob, json, math, re, hashlib
 import xml.etree.ElementTree as ET
 import numpy as np
@@ -134,7 +135,9 @@ for _ in range(1):
     hm = np.apply_along_axis(lambda r: np.convolve(np.pad(r, 1, mode='edge'), k, 'valid'), 1, hm)
     hm = np.apply_along_axis(lambda r: np.convolve(np.pad(r, 1, mode='edge'), k, 'valid'), 0, hm)
 hmin = float(hm.min())
-(np.round((hm - hmin) * 10).astype('<u2')).tofile(OUT + '/hm.bin')
+# yükseklik: desimetre, uint16 little-endian, base64 metin (her sunucuda sunulabilsin diye)
+with open(OUT + '/hm.txt', 'w') as fh:
+    fh.write(base64.b64encode(np.round((hm - hmin) * 10).astype('<u2').tobytes()).decode('ascii'))
 def H(x, z):
     fi = min(max((x - x_min) / HS, 0), GW - 1.001); fj = min(max((z - z_min) / HS, 0), GH - 1.001)
     i, j = int(fi), int(fj); fx, fy = fi - i, fj - j

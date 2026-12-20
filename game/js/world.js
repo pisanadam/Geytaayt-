@@ -23,6 +23,15 @@ export function closestOnSeg(px, pz, ax, az, bx, bz) {
 }
 const smooth = (t) => t * t * (3 - 2 * t);
 
+// hm.txt: desimetre cinsinden uint16 (little-endian) yükseklikler, base64 metin olarak
+function fromB64(t) {
+  t = t.trim();
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(t).buffer;
+  const s = atob(t), u = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  return u.buffer;
+}
+
 async function fetchProgress(url, onBytes) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(url + ' ' + r.status);
@@ -35,11 +44,11 @@ async function fetchProgress(url, onBytes) {
 export class World {
   static async load(base, progress) {
     const w = new World();
-    let got = 0; const total = 6.8e6;
+    let got = 0; const total = 8e6;
     const onB = (k) => { let last = 0; return (n) => { got += n - last; last = n; progress(Math.min(0.5, got / total * 0.5), `Harita indiriliyor… ${(got / 1e6).toFixed(1)} MB`); }; };
     const [meta, hmBuf, roads, areas] = await Promise.all([
       fetchProgress(base + 'meta.json', onB()).then((r) => r.json()),
-      fetchProgress(base + 'hm.bin', onB()).then((r) => r.arrayBuffer()),
+      fetchProgress(base + 'hm.txt', onB()).then((r) => r.text()).then(fromB64),
       fetchProgress(base + 'roads.json', onB()).then((r) => r.json()),
       fetchProgress(base + 'areas.json', onB()).then((r) => r.json()),
     ]);
