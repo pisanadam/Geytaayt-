@@ -1,0 +1,54 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
+#app, #app canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+#loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: radial-gradient(ellipse at 50% 30%, #f3a64a 0%, #c2452f 35%, #2a1838 75%, #120b18 100%); z-index: 20; text-align: center; padding: 20px; }
+#loading .logo { font-size: clamp(48px, 12vw, 120px); font-weight: 900; letter-spacing: .04em; font-style: italic;
+  text-shadow: 4px 4px 0 #000, 8px 8px 0 rgba(0,0,0,.35); transform: skew(-8deg); }
+#loading .sub { font-size: 18px; opacity: .85; letter-spacing: .2em; text-transform: uppercase; }
+#loading .bar { width: min(420px, 80vw); height: 10px; background: rgba(0,0,0,.4); border-radius: 6px; overflow: hidden; }
+#loadbar { height: 100%; width: 0; background: #ffd84a; transition: width .2s; }
+#loadtxt { font-size: 14px; opacity: .8; min-height: 1.2em; }
+#startbtn { font-size: 26px; font-weight: 900; padding: 12px 48px; border: 0; border-radius: 10px; background: #ffd84a; color: #1a0f18;
+  cursor: pointer; box-shadow: 0 6px 0 #9b7a10; font-style: italic; }
+#startbtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #9b7a10; }
+#loading .keys { font-size: 13px; opacity: .75; line-height: 1.8; max-width: 640px; }
+#loading .keys b { background: rgba(0,0,0,.35); padding: 1px 6px; border-radius: 4px; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+#mission { position: absolute; left: 16px; top: 14px; max-width: min(460px, 60vw); background: rgba(0,0,0,.55); padding: 10px 14px; border-radius: 8px;
+  font-size: 15px; line-height: 1.4; border-left: 4px solid #ffd84a; }
+#mission .t { color: #ffd84a; font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+#mission .tm { font-variant-numeric: tabular-nums; color: #9fe39f; font-weight: 700; }
+#stats { position: absolute; right: 16px; top: 12px; text-align: right; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000; }
+#money { font-size: 34px; font-weight: 900; color: #7fe07f; font-variant-numeric: tabular-nums; }
+#clock { font-size: 18px; font-weight: 700; }
+#minimap { position: absolute; left: 16px; bottom: 16px; width: 200px; height: 200px; border-radius: 50%; border: 4px solid rgba(0,0,0,.7);
+  box-shadow: 0 0 0 2px rgba(255,255,255,.5); background: #2a2a2a; }
+#street { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); font-size: 20px; font-weight: 800; font-style: italic;
+  text-shadow: 2px 2px 0 #000, -1px -1px 0 #000; white-space: nowrap; }
+#street small { display: block; text-align: center; font-size: 13px; font-weight: 600; opacity: .85; font-style: normal; }
+#speedo { position: absolute; right: 22px; bottom: 22px; font-size: 46px; font-weight: 900; font-style: italic; text-shadow: 3px 3px 0 #000; font-variant-numeric: tabular-nums; }
+#speedo small { font-size: 16px; margin-left: 4px; }
+#toast { position: absolute; left: 50%; top: 28%; transform: translateX(-50%); font-size: 30px; font-weight: 900; font-style: italic; color: #ffd84a;
+  text-shadow: 3px 3px 0 #000; opacity: 0; transition: opacity .3s; text-align: center; white-space: pre-line; }
+#hint { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 6px 12px; border-radius: 6px; font-size: 15px; display: none; }
+#attrib { position: absolute; right: 8px; bottom: 4px; font-size: 10px; opacity: .6; }
+#bigmap { position: fixed; inset: 4vh 4vw; width: 92vw; height: 92vh; z-index: 8; border-radius: 10px; border: 3px solid #000; background: #222; }
+
+#touch { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
+#joy { position: absolute; left: 28px; bottom: 240px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.3); pointer-events: auto; }
+#joyknob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.5); }
+.tb { position: absolute; pointer-events: auto; width: 74px; height: 74px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); background: rgba(0,0,0,.45);
+  color: #fff; font-weight: 800; font-size: 13px; }
+#tbF { right: 24px; bottom: 120px; background: rgba(255,216,74,.55); color: #000; }
+#tbJ { right: 110px; bottom: 60px; }
+#tbR { right: 24px; bottom: 210px; }
+#tbM { right: 24px; top: 110px; width: 60px; height: 60px; font-size: 11px; }
+#tbH { right: 196px; bottom: 30px; width: 60px; height: 60px; font-size: 11px; }
+@media (pointer: coarse) {
+  #minimap { width: 140px; height: 140px; }
+  #speedo { bottom: 300px; font-size: 34px; }
+  #street { font-size: 16px; bottom: 10px; }
+}

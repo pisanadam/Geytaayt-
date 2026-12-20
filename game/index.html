@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Geçiören</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="loading">
+  <div class="logo">GEÇİÖREN</div>
+  <div class="sub">gerçek haritalı açık dünya</div>
+  <div class="bar"><div id="loadbar"></div></div>
+  <div id="loadtxt">Harita yükleniyor…</div>
+  <button id="startbtn" hidden>OYNA</button>
+  <div class="keys">
+    <b>WASD</b> yürü / sür · <b>Fare</b> bak · <b>Shift</b> koş · <b>Boşluk</b> zıpla / el freni<br>
+    <b>F</b> arabaya bin / in · <b>H</b> korna · <b>M</b> büyük harita · <b>C</b> kamera · <b>Esc</b> fareyi bırak
+  </div>
+</div>
+
+<div id="hud" hidden>
+  <div id="mission"></div>
+  <div id="stats"><div id="money">₺0</div><div id="clock"></div></div>
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <div id="street"></div>
+  <div id="speedo" hidden><span id="kmh">0</span><small>km/s</small></div>
+  <div id="toast"></div>
+  <div id="hint"></div>
+  <div id="attrib">Harita © OpenStreetMap katkıcıları · Yükseklik: SRTM · Mağaza adları parodidir</div>
+</div>
+
+<canvas id="bigmap" hidden></canvas>
+
+<div id="touch" hidden>
+  <div id="joy"><div id="joyknob"></div></div>
+  <button class="tb" id="tbF">BİN</button>
+  <button class="tb" id="tbJ">ZIPLA</button>
+  <button class="tb" id="tbR">KOŞ</button>
+  <button class="tb" id="tbM">HARİTA</button>
+  <button class="tb" id="tbH">KORNA</button>
+</div>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
