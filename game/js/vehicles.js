@@ -1,0 +1,320 @@
+// Araçlar: özgün prosedürel modeller (sedan, hatchback, SUV, taksi, minibüs, otobüs), fizik, trafik yapay zekâsı, park etmiş araçlar.
+import * as THREE from 'three';
+import { clamp, lerp, angDiff, hash, closestOnSeg } from './world.js';
+
+// yan profil: [uzunluk ekseni x (ön = +), yükseklik y]
+const TYPES = {
+  sedan: { L: 4.5, W: 1.78, wb: 2.65, wr: 0.32, body: [[-2.25, .32], [-2.28, .62], [-2.2, .86], [-1.25, .98], [-.95, 1.42], [.35, 1.44], [1.0, .98], [2.12, .86], [2.27, .6], [2.25, .32]], glass: [[-1.18, .99], [-.93, 1.38], [.33, 1.4], [.95, .99]], mass: 1300, power: 9.5, top: 46 },
+  hatch: { L: 4.0, W: 1.72, wb: 2.5, wr: 0.31, body: [[-2.0, .32], [-2.02, .7], [-1.95, 1.3], [-1.75, 1.46], [.3, 1.47], [.95, 1.0], [1.88, .86], [2.02, .6], [2.0, .32]], glass: [[-1.9, 1.0], [-1.72, 1.42], [.28, 1.43], [.9, 1.0]], mass: 1100, power: 8.5, top: 42 },
+  suv: { L: 4.6, W: 1.88, wb: 2.75, wr: 0.38, body: [[-2.3, .42], [-2.33, .82], [-2.25, 1.6], [-2.1, 1.74], [.55, 1.76], [1.15, 1.12], [2.25, 1.0], [2.33, .72], [2.3, .42]], glass: [[-2.2, 1.18], [-2.08, 1.7], [.52, 1.71], [1.1, 1.14]], mass: 1800, power: 10, top: 44 },
+  van: { L: 5.6, W: 2.0, wb: 3.4, wr: 0.36, body: [[-2.8, .38], [-2.82, 2.2], [-2.7, 2.42], [1.9, 2.42], [2.55, 1.45], [2.8, 1.1], [2.82, .5], [2.8, .38]], glass: [[-2.6, 1.42], [-2.6, 2.1], [1.85, 2.1], [2.45, 1.42]], mass: 2600, power: 7, top: 33 },
+  bus: { L: 12, W: 2.5, wb: 6.2, wr: 0.5, body: [[-6, .45], [-6.02, 3.0], [-5.9, 3.12], [5.85, 3.12], [6.0, 2.95], [6.02, .45]], glass: [[-5.95, 1.35], [-5.95, 2.75], [5.97, 2.75], [5.97, 1.2]], mass: 11000, power: 4.5, top: 24 },
+};
+TYPES.taxi = { ...TYPES.sedan };
+export const VTYPES = TYPES;
+
+const paintCache = new Map();
+export function paint(color) {
+  if (!paintCache.has(color)) paintCache.set(color, new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.2 }));
+  return paintCache.get(color);
+}
+const glassMat = new THREE.MeshPhysicalMaterial({ color: '#0e151b', metalness: 0.2, roughness: 0.03, envMapIntensity: 1.6, clearcoat: 1 });
+const trimMat = new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.6 });
+const chromeMat = new THREE.MeshStandardMaterial({ color: '#d8dde0', metalness: 1, roughness: 0.18 });
+const tireMat = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.9 });
+const rimMat = new THREE.MeshStandardMaterial({ color: '#a9adb1', metalness: 0.9, roughness: 0.3 });
+export const headMat = new THREE.MeshStandardMaterial({ color: '#f4f4f0', emissive: '#fff3d6', emissiveIntensity: 0.2, roughness: 0.1 });
+const tailBase = new THREE.MeshStandardMaterial({ color: '#6a0a0e', emissive: '#ff1a1a', emissiveIntensity: 0.15, roughness: 0.2 });
+const plateTex = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 56; const g = c.getContext('2d');
+  g.fillStyle = '#f5f5f5'; g.fillRect(0, 0, 256, 56); g.fillStyle = '#1f3f9a'; g.fillRect(0, 0, 30, 56);
+  g.fillStyle = '#111'; g.font = 'bold 34px monospace'; g.textBaseline = 'middle'; g.fillText('06 GÇR 06', 40, 30);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.4 });
+
+const geoCache = new Map();
+function profileGeo(pts, width, bevel) {
+  const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 3, curveSegments: 4 });
+  g.translate(0, 0, -(width - bevel * 2) / 2);
+  g.rotateY(Math.PI / 2); // +x (ön) -> -z
+  g.computeVertexNormals();
+  return g;
+}
+function wheelArch(L, wb, wr) { return [-wb / 2, wb / 2]; }
+function bodyParts(type) {
+  if (geoCache.has(type)) return geoCache.get(type);
+  const T = TYPES[type], W = T.W;
+  // gövde profiline tekerlek kemerleri
+  const pts = [];
+  const ax = wheelArch(T.L, T.wb, T.wr);
+  const body = T.body;
+  pts.push(body[0]);
+  for (let i = 1; i < body.length; i++) pts.push(body[i]);
+  // alt kenar: sağdan sola tekerlek kemerleriyle (ön +x)
+  const bottomY = body[0][1], arcR = T.wr + 0.08;
+  const bottom = [];
+  for (const cxw of [ax[1], ax[0]]) {
+    bottom.push([cxw + arcR, bottomY]);
+    for (let k = 1; k < 8; k++) { const a = k / 8 * Math.PI; bottom.push([cxw + Math.cos(a) * arcR, T.wr + Math.sin(a) * arcR * 0.95]); }
+    bottom.push([cxw - arcR, bottomY]);
+  }
+  const full = pts.concat(bottom);
+  const g = profileGeo(full, W, 0.07);
+  const glass = profileGeo(T.glass.map(([x, y], i) => [x + (i === 0 ? -0.03 : i === 3 ? 0.03 : 0), y + (i === 1 || i === 2 ? 0 : 0.01)]), W + 0.02, 0.05);
+  // kapı/direk detayları (trim)
+  const trim = [];
+  const add = (gg) => trim.push(gg);
+  const bump = (x, w) => { const b = new THREE.BoxGeometry(W + 0.04, 0.22, w); b.translate(0, bottomY + 0.12, -x); add(b); };
+  bump(T.L / 2 - 0.08, 0.2); bump(-T.L / 2 + 0.08, 0.2);
+  // B direği
+  const pil = new THREE.BoxGeometry(W + 0.05, (T.glass[1][1] - T.glass[0][1]) * 0.95, 0.12); pil.translate(0, (T.glass[0][1] + T.glass[1][1]) / 2, -((T.glass[0][0] + T.glass[3][0]) / 2)); add(pil);
+  if (type === 'bus' || type === 'van') for (let k = 1; k < (type === 'bus' ? 7 : 3); k++) { const x = lerp(T.glass[0][0], T.glass[3][0], k / (type === 'bus' ? 7 : 3)); const p2 = new THREE.BoxGeometry(W + 0.05, T.glass[1][1] - T.glass[0][1], 0.1); p2.translate(0, (T.glass[0][1] + T.glass[1][1]) / 2, -x); add(p2); }
+  // ızgara
+  const grille = new THREE.BoxGeometry(W * 0.55, 0.22, 0.05); grille.translate(0, body[body.length - 2][1] - 0.05, -(T.L / 2 + 0.01)); add(grille);
+  // aynalar
+  for (const s of [-1, 1]) { const m = new THREE.BoxGeometry(0.18, 0.12, 0.08); m.translate(s * (W / 2 + 0.08), T.glass[0][1] + 0.06, -T.glass[3][0] + 0.1); add(m); }
+  const trimG = mergeGeos(trim);
+  // farlar
+  const hy = (body[body.length - 2][1] + body[body.length - 3][1]) / 2;
+  const heads = [], tails = [];
+  for (const s of [-1, 1]) {
+    const h = new THREE.BoxGeometry(type === 'bus' ? 0.35 : 0.38, 0.12, 0.06); h.translate(s * W * 0.33, type === 'bus' ? 0.9 : hy, -T.L / 2 - 0.0); heads.push(h);
+    const t = new THREE.BoxGeometry(type === 'bus' ? 0.3 : 0.34, 0.12, 0.06); t.translate(s * W * 0.36, type === 'bus' ? 1.0 : (body[1][1] + body[2][1]) / 2, T.L / 2 + 0.0); tails.push(t);
+  }
+  const plate = new THREE.PlaneGeometry(0.52, 0.12); plate.rotateY(Math.PI); plate.translate(0, bottomY + 0.3, T.L / 2 + 0.06);
+  const plateF = new THREE.PlaneGeometry(0.52, 0.12); plateF.translate(0, bottomY + 0.3, -T.L / 2 - 0.06);
+  const out = { g, glass, trim: trimG, head: mergeGeos(heads), tail: mergeGeos(tails), plate: mergeGeos([plate, plateF]) };
+  // taksi tepe lambası
+  if (type === 'taxi') {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64; const gg = c.getContext('2d');
+    gg.fillStyle = '#111'; gg.fillRect(0, 0, 256, 64); gg.fillStyle = '#ffd21f'; gg.font = 'bold 44px system-ui'; gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.fillText('TAKSİ', 128, 34);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    out.taxiMat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#fff', emissiveIntensity: 0.4 });
+    out.taxi = new THREE.BoxGeometry(0.75, 0.22, 0.3); out.taxi.translate(0, T.body[4][1] + 0.12, -(T.body[4][0] + T.body[5][0]) / 2 * -1 * -1);
+  }
+  geoCache.set(type, out); return out;
+}
+function mergeGeos(list) {
+  const pos = [], nor = [], uv = [];
+  for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); if (g.attributes.uv) uv.push(...g.attributes.uv.array); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  if (uv.length === pos.length / 3 * 2) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+const wheelGeos = new Map();
+function wheelGeo(r) {
+  const k = r.toFixed(2); if (wheelGeos.has(k)) return wheelGeos.get(k);
+  const tire = new THREE.CylinderGeometry(r, r, 0.24, 20); tire.rotateZ(Math.PI / 2);
+  const rim = new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.25, 10); rim.rotateZ(Math.PI / 2);
+  const o = { tire, rim }; wheelGeos.set(k, o); return o;
+}
+
+export const CAR_COLORS = ['#f2f2f2', '#f2f2f2', '#e9e9e9', '#141518', '#1d1e22', '#7d8187', '#a9adb2', '#c3c6c9', '#6b1218', '#1c3a6e', '#2f4a3c', '#b9a27a', '#4a2a3a', '#2a5d7a', '#8a8f6a', '#b5341f'];
+
+export class Vehicle {
+  constructor(sys, type, color, x, z, heading) {
+    this.sys = sys; this.type = type; const T = TYPES[type]; this.T = T;
+    const parts = bodyParts(type);
+    const grp = new THREE.Group();
+    const body = new THREE.Mesh(parts.g, paint(color)); body.castShadow = true; body.receiveShadow = true;
+    const glass = new THREE.Mesh(parts.glass, glassMat);
+    const trim = new THREE.Mesh(parts.trim, trimMat); trim.castShadow = true;
+    const head = new THREE.Mesh(parts.head, headMat);
+    this.tailMat = tailBase.clone();
+    const tail = new THREE.Mesh(parts.tail, this.tailMat);
+    const plate = new THREE.Mesh(parts.plate, plateMat);
+    grp.add(body, glass, trim, head, tail, plate);
+    if (parts.taxi) grp.add(new THREE.Mesh(parts.taxi, parts.taxiMat));
+    this.wheels = [];
+    const wg = wheelGeo(T.wr), wgrp = new THREE.Group();
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const piv = new THREE.Group(); piv.position.set(sx * (T.W / 2 - 0.12), T.wr, sz * T.wb / 2);
+      const spin = new THREE.Group(); const tire = new THREE.Mesh(wg.tire, tireMat); tire.castShadow = true; const rim = new THREE.Mesh(wg.rim, rimMat);
+      spin.add(tire, rim); piv.add(spin); wgrp.add(piv); this.wheels.push({ piv, spin, front: sz < 0 });
+    }
+    grp.add(wgrp); this.wheelGroup = wgrp;
+    this.mesh = grp; sys.scene.add(grp);
+    this.x = x; this.z = z; this.heading = heading; this.y = sys.w.ground(x, z); this.vy = 0;
+    this.vx = 0; this.vz = 0; this.speed = 0; this.steer = 0; this.spinA = 0;
+    this.pitch = 0; this.roll = 0; this.bodyPitch = 0; this.bodyRoll = 0;
+    this.R = Math.max(T.W, T.L) * 0.5; this.ai = null; this.player = false; this.crashT = 0; this.brake = false; this.damage = 0;
+    this.color = color;
+  }
+  fwd() { return [-Math.sin(this.heading), -Math.cos(this.heading)]; }
+  place(dt, accel = 0, lat = 0) {
+    const w = this.sys.w, T = this.T, [fx, fz] = this.fwd(), rx = -fz, rz = fx, hl = T.wb / 2, hw = T.W / 2 - 0.1;
+    const yRef = this.y + 1;
+    const hf = w.ground(this.x + fx * hl, this.z + fz * hl, yRef), hb = w.ground(this.x - fx * hl, this.z - fz * hl, yRef);
+    const hr = w.ground(this.x + rx * hw, this.z + rz * hw, yRef), hL = w.ground(this.x - rx * hw, this.z - rz * hw, yRef);
+    const ground = (hf + hb + hr + hL) / 4;
+    if (this.y > ground + 0.08) { this.vy -= 9.81 * dt; this.y += this.vy * dt; if (this.y <= ground) { if (this.vy < -6 && this.player) this.sys.onLand?.(-this.vy); this.y = ground; this.vy = 0; } }
+    else { const prev = this.y; this.y = ground; this.vy = this.player && dt > 0 ? Math.max(0, (ground - prev) / dt) * 0.9 : 0; if (!this.player) this.vy = 0; }
+    const tp = Math.atan2(hf - hb, hl * 2), tr = Math.atan2(hr - hL, hw * 2);
+    const k = Math.min(1, dt * 12); this.pitch += (tp - this.pitch) * k; this.roll += (tr - this.roll) * k;
+    // gövde yalpası (süspansiyon)
+    this.bodyPitch += ((-accel * 0.006) - this.bodyPitch) * Math.min(1, dt * 6);
+    this.bodyRoll += ((lat * 0.012) - this.bodyRoll) * Math.min(1, dt * 6);
+    this.mesh.position.set(this.x, this.y, this.z);
+    this.mesh.rotation.set(this.pitch + this.bodyPitch, this.heading, this.roll + this.bodyRoll, 'YXZ');
+    // tekerlekler
+    this.spinA -= this.speed * dt / this.T.wr;
+    for (const wh of this.wheels) { wh.spin.rotation.x = this.spinA; if (wh.front) wh.piv.rotation.y = -this.steer * 0.9; }
+    this.tailMat.emissiveIntensity = (this.brake ? 3 : 0.15) + this.sys.night * 1.2;
+  }
+  remove() { this.sys.scene.remove(this.mesh); this.tailMat.dispose(); const a = this.sys.list; a.splice(a.indexOf(this), 1); }
+}
+
+export class Traffic {
+  constructor(world, scene, Q) {
+    this.w = world; this.scene = scene; this.Q = Q; this.list = []; this.night = 0;
+    this.parkSlots = new Set();
+  }
+  add(type, color, x, z, h) { const v = new Vehicle(this, type, color, x, z, h); this.list.push(v); return v; }
+  randomType() { const r = Math.random(); return r < 0.16 ? 'taxi' : r < 0.22 ? 'van' : r < 0.25 ? 'bus' : r < 0.48 ? 'hatch' : r < 0.62 ? 'suv' : 'sedan'; }
+  colorFor(type) { return type === 'taxi' ? '#f3c316' : type === 'bus' ? '#2d5fa8' : type === 'van' ? (Math.random() < 0.6 ? '#f2f2f2' : '#f3c316') : CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)]; }
+
+  spawnMoving(px, pz, camDir) {
+    const nodes = this.w.nodesNear(px, pz, 420);
+    for (let tries = 0; tries < 25; tries++) {
+      const n = nodes[Math.floor(Math.random() * nodes.length)]; if (!n) return;
+      const d = Math.hypot(n.x - px, n.z - pz); if (d < 110 || d > 420) continue;
+      const e = n.e[Math.floor(Math.random() * n.e.length)];
+      if (e.road.t === 'service' && Math.random() < 0.8) continue;
+      let type = this.randomType(); if (type === 'bus' && e.road.w < 9) type = 'sedan';
+      const v = this.add(type, this.colorFor(type), n.x, n.z, 0);
+      v.ai = { from: n, to: e.to, road: e.road, t: 0, cruise: 0 };
+      this.aiSetCruise(v); this.aiOrient(v, true); v.speed = v.ai.cruise * 0.8; v.place(0);
+      return v;
+    }
+  }
+  spawnParked(px, pz) {
+    const roads = new Set();
+    for (const n of this.w.nodesNear(px, pz, 180)) for (const e of n.e) if ((e.road.t === 'residential' || e.road.t === 'tertiary' || e.road.t === 'unclassified') && !e.road.br) roads.add(e.road);
+    const arr = [...roads];
+    for (let tries = 0; tries < 12; tries++) {
+      const r = arr[Math.floor(Math.random() * arr.length)]; if (!r) return;
+      const i = Math.floor(Math.random() * (r.p.length / 2 - 1)) * 2, t = Math.random();
+      const key = r.id[0] + ':' + i + ':' + Math.round(t * 6);
+      if (this.parkSlots.has(key)) continue;
+      const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 2], bz = r.p[i + 3], L = Math.hypot(bx - ax, bz - az); if (L < 14) continue;
+      const x0 = ax + (bx - ax) * t, z0 = az + (bz - az) * t, ux = (bx - ax) / L, uz = (bz - az) / L, sd = Math.random() < 0.5 ? 1 : -1;
+      const off = r.w / 2 - 1.05, x = x0 - uz * off * sd, z = z0 + ux * off * sd;
+      const d = Math.hypot(x - px, z - pz); if (d < 50 || d > 180) continue;
+      if (Math.min(t * L, (1 - t) * L) < 6) continue;
+      if (this.w.insideBuilding(x, z) || this.list.some((v) => Math.hypot(v.x - x, v.z - z) < 6)) continue;
+      const type = Math.random() < 0.4 ? 'hatch' : Math.random() < 0.6 ? 'sedan' : Math.random() < 0.7 ? 'suv' : 'van';
+      const v = this.add(type, this.colorFor(type), x, z, Math.atan2(-ux * sd, -uz * sd));
+      v.parked = key; this.parkSlots.add(key); v.place(0);
+      return v;
+    }
+  }
+  aiSetCruise(v) {
+    const r = v.ai.road; v.ai.cruise = r.t === 'motorway' || r.t === 'trunk' ? 22 : r.w >= 12 ? 16 : r.w >= 9 ? 13 : r.t === 'service' ? 5 : 9.5;
+    if (v.type === 'bus') v.ai.cruise *= 0.75;
+    v.ai.cruise *= 0.85 + hash(v.mesh.id) * 0.3;
+  }
+  laneOff(v) { const r = v.ai.road; if (r.o) return r.w >= 9 ? r.w / 4 : 0; return Math.max(1.5, r.w / 4); }
+  aiOrient(v, snap) {
+    const a = v.ai, dx = a.to.x - a.from.x, dz = a.to.z - a.from.z, len = Math.hypot(dx, dz) || 1;
+    const lo = this.laneOff(v), rx = -dz / len, rz = dx / len;
+    // sağdan gidiş (+z güney, +x doğu): yön (dx,dz) için sağ = (-dz, dx)
+    v.x = a.from.x + dx * a.t + rx * lo; v.z = a.from.z + dz * a.t + rz * lo;
+    const h = Math.atan2(-dx, -dz);
+    v.heading = snap ? h : v.heading + angDiff(v.heading, h) * 0.25;
+    a.len = len;
+  }
+  updateAI(v, dt, player) {
+    const a = v.ai;
+    if (v.crashT > 0) { v.crashT -= dt; v.speed *= 0.9; v.brake = true; v.place(dt); return; }
+    let target = a.cruise;
+    // virajda yavaşla
+    const remain = (1 - a.t) * a.len;
+    if (remain < 18 && a.to.e.length) {
+      const nx = a.next || (a.next = this.pickNext(a));
+      if (nx) {
+        const h1 = Math.atan2(a.to.x - a.from.x, a.to.z - a.from.z), h2 = Math.atan2(nx.to.x - a.to.x, nx.to.z - a.to.z);
+        const turn = Math.abs(angDiff(h1, h2));
+        if (turn > 0.5) target = Math.min(target, lerp(target, 5, clamp((turn - 0.5) / 1.2, 0, 1)));
+        if (a.to.deg >= 3 && turn > 0.3) target = Math.min(target, 7);
+      }
+    }
+    const [fx, fz] = v.fwd();
+    const obst = (ox, oz, len, wid) => { const dx = ox - v.x, dz = oz - v.z, ah = dx * fx + dz * fz, sd = Math.abs(dx * -fz + dz * fx); return ah > 0 && ah < len && sd < wid ? ah : -1; };
+    for (const o of this.list) {
+      if (o === v) continue;
+      const ah = obst(o.x, o.z, 22, 2.3);
+      if (ah > 0) target = Math.min(target, Math.max(0, (ah - v.T.L / 2 - o.T.L / 2 - 2.5) * 0.9));
+    }
+    if (!player.vehicle) { const ah = obst(player.x, player.z, 14, 2); if (ah > 0) target = Math.min(target, Math.max(0, ah - 5)); }
+    for (const pd of this.peds || []) { if (pd.knock > 0) continue; const ah = obst(pd.x, pd.z, 10, 1.7); if (ah > 0) target = Math.min(target, Math.max(0, ah - 4)); }
+    const acc = clamp(target - v.speed, -9 * dt, 2.6 * dt);
+    v.brake = acc < -2 * dt || target < 0.5;
+    v.speed = Math.max(0, v.speed + acc);
+    a.t += (v.speed * dt) / a.len;
+    let guard = 0;
+    while (a.t >= 1 && guard++ < 5) {
+      a.t -= 1;
+      const nx = a.next || this.pickNext(a);
+      if (!nx) { v.dead = true; return; }
+      a.from = a.to; a.to = nx.to; a.road = nx.road; a.next = null;
+      this.aiSetCruise(v);
+      a.len = Math.hypot(a.to.x - a.from.x, a.to.z - a.from.z) || 1;
+      a.t = Math.min(a.t * (a.len > 0 ? 1 : 0), 0.99);
+    }
+    this.aiOrient(v, false);
+    v.steer = clamp(angDiff(v.heading, Math.atan2(-(a.to.x - a.from.x), -(a.to.z - a.from.z))) * 2, -0.5, 0.5);
+    v.place(dt, acc / dt, 0);
+  }
+  pickNext(a) {
+    let opts = a.to.e.filter((e) => e.to !== a.from && !(e.road.t === 'service' && Math.random() < 0.7));
+    if (!opts.length) opts = a.to.e.filter((e) => e.to !== a.from);
+    if (!opts.length) opts = a.to.e;
+    if (!opts.length) return null;
+    // ana yolu tercih et
+    const w = opts.map((e) => (e.road === a.road ? 3 : 1) * (e.road.w >= 8 ? 1.5 : 1));
+    let s = w.reduce((p, c) => p + c, 0) * Math.random();
+    for (let i = 0; i < opts.length; i++) { s -= w[i]; if (s <= 0) return opts[i]; }
+    return opts[0];
+  }
+
+  // oyuncu sürüşü (kaymalı arcade fizik)
+  drive(v, dt, inp, collide) {
+    const T = v.T, w = this.w, [fx, fz] = v.fwd(), rx = -fz, rz = fx;
+    let fwdV = v.vx * fx + v.vz * fz, latV = v.vx * rx + v.vz * rz;
+    const onGround = v.y <= w.ground(v.x, v.z, v.y + 1) + 0.12;
+    let accel = 0;
+    if (onGround) {
+      const top = T.top;
+      if (inp.f > 0) accel = fwdV < -0.5 ? 16 : T.power * inp.f * (1 - clamp(fwdV / top, 0, 1) ** 2);
+      else if (inp.f < 0) accel = fwdV > 0.5 ? -16 * -inp.f : -5 * -inp.f * (fwdV > -10 ? 1 : 0);
+      else accel = -Math.sign(fwdV) * Math.min(Math.abs(fwdV) / dt, 1.4 + Math.abs(fwdV) * 0.02);
+      if (inp.hand) accel -= Math.sign(fwdV) * Math.min(Math.abs(fwdV) / dt, 10);
+      accel -= 9.81 * Math.sin(v.pitch) * 0.9; // yokuş
+      fwdV += accel * dt;
+      fwdV -= fwdV * Math.abs(fwdV) * 0.0009 * dt * 10; // hava direnci
+      // yanal tutuş
+      const grip = inp.hand ? 1.6 : 9 - clamp(Math.abs(fwdV) / 10, 0, 3);
+      latV *= Math.exp(-grip * dt);
+      const maxSteer = 0.62 / (1 + Math.abs(fwdV) * 0.05);
+      v.steer += (inp.s * maxSteer - v.steer) * Math.min(1, dt * (inp.s ? 5 : 8));
+      const yaw = fwdV * Math.tan(v.steer) / T.wb;
+      v.heading -= yaw * dt * (inp.hand ? 1.35 : 1);
+      v.slip = Math.abs(latV);
+    }
+    const [nfx, nfz] = v.fwd(), nrx = -nfz, nrz = nfx;
+    v.vx = nfx * fwdV + nrx * latV; v.vz = nfz * fwdV + nrz * latV;
+    v.x += v.vx * dt; v.z += v.vz * dt;
+    v.speed = fwdV; v.brake = (inp.f < 0 && fwdV > 0.5) || inp.hand;
+    const hit = collide(v);
+    if (hit) {
+      const vn = v.vx * hit.nx + v.vz * hit.nz;
+      if (vn < 0) { v.vx -= vn * hit.nx * 1.3; v.vz -= vn * hit.nz * 1.3; v.vx *= 0.8; v.vz *= 0.8; }
+      v.lastHit = -vn;
+    } else v.lastHit = 0;
+    v.place(dt, accel, -latV + fwdV * v.steer * 0.3);
+  }
+}

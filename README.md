@@ -1,22 +1,38 @@
 # GEÇİÖREN
 
-Gerçek **Keçiören** haritası üzerinde geçen, özgün bir 3D açık dünya oyunu. Tarayıcıda çalışır (Three.js).
+**Keçiören ilçesinin tamamı** (Etlik'ten Bağlum'a, Kalaba'dan Ovacık'a ~14 × 27 km) gerçek harita ve yükseklik verisiyle kurulmuş, özgün bir 3D açık dünya oyunu. Tarayıcıda çalışır (Three.js, kurulum gerektirmez).
 
-- **Gerçek harita:** 7.500+ bina, tüm caddeler/sokaklar, parklar → OpenStreetMap verisi
-- **Gerçek yükseklik:** SRTM yükseklik verisi, yokuşlar yerli yerinde (851–1059 m arası). Arabalar yokuşta yavaşlar, inişte hızlanır.
-- **Yer işaretleri:** FTZ AVM, Vega AVM, camiler (kubbe + minare), okullar, hastaneler
-- **Parodi mağazalar:** BİM → **BİN**, A101 → **A102**, Şok → **ŞAK**, Migros → Migroz, Starbucks → Yıldızbaks …
-- Trafik, yayalar, arabaya binme, görevler, mini harita, sokak adı + rakım göstergesi, dokunmatik kontroller
+## Dünya
+- **Tüm ilçe:** 25.500+ bina, 8.200+ cadde/sokak, parklar, dereler, 63 mahalle adı → OpenStreetMap
+- **Gerçek yükseklik:** SRTM, 15 m ızgara (839–1492 m). Yokuşlar yerli yerinde; arabalar yokuşta yavaşlar, inişte hızlanır
+- **Akışlı yükleme:** 2 km'lik veri karoları, 250 m'lik görüntü parçaları, yakın/uzak ayrıntı seviyeleri (LOD)
+- **Yer işaretleri:** FTZ AVM (başlangıç noktası), diğer AVM'ler, camiler (kubbe + minare + şerefe), okullar, hastaneler
+- **Parodi mağazalar:** BİM → **BİN**, A101 → **A102**, Şok → **ŞAK**, Migros → Migroz, CarrefourSA → KarfurSA, Starbucks → Yıldızbaks, Domino's → Dominoz …
+- Bina yükseklikleri OSM kat bilgisinden, yoksa bina türü/alanı/ana yola yakınlıktan tahmin edilir
 
-## Oynamak
+## Grafik
+- Fiziksel gökyüzü, gün/gece döngüsü (1 sn = 1 oyun dakikası), güneş/ay, yıldızlar, bulutlar, hava durumu
+- Gökyüzünden ortam aydınlatması (IBL), yumuşak gölgeler, bloom, GTAO ortam kapatma (Yüksek/Ultra), SMAA, renk düzenleme, hız bulanıklığı
+- Asfalt / Ankara kilit taşı / çim / bozkır toprağı dokuları, ıslak zemin, gerçek geometri şerit çizgileri ve yaya geçitleri
+- Cephe atlası: pencereler (perde), balkon kapıları, dükkân vitrinleri, kepenkler, apartman girişleri; gece yanan pencereler
+- Balkonlar (demir korkuluk, dolu, cam balkon), klimalar, kiremit kırma çatılar, çatıda güneş enerjili su ısıtıcıları, su depoları, çanak antenler
+- Sokak lambaları (gece sodyum ışığı), ağaçlar, bordürler, köprüler
+- Kaporta parlaklığı olan araçlar (sedan, hatchback, SUV, minibüs, otobüs, taksi), iskeletli ve animasyonlu insanlar
+- Kalite seçenekleri: Düşük / Orta / Yüksek / Ultra
+
+## Oynanış
+Trafik ve yayalar, araca binme (sahibi pek sevinmez), görevler, GPS rotası, mini harita, büyük harita (tıkla → GPS hedefi), sokak adı + mahalle + rakım göstergesi, farlar, korna, dokunmatik kontroller.
+
+**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca bin/in · **M** harita · **H** korna · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava
+
+## Çalıştırmak
 ```
 cd game && python3 -m http.server 8000
 # tarayıcıda http://localhost:8000
 ```
-**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** arabaya bin/in · **H** korna · **M** harita · **C** kamera
 
 ## Haritayı yeniden üretmek
-`tools/build_data.py` OSM karolarını (api.openstreetmap.org `map?bbox=`) ve Terrarium yükseklik karolarını (`elevation-tiles-prod`, zoom 13) okuyup `game/data.json` üretir.
+`tools/build_world.py <osm_karoları_klasörü> <dem_klasörü> <sınır.geojson>` OSM karolarını (api.openstreetmap.org `map?bbox=`), Terrarium yükseklik karolarını (`elevation-tiles-prod`, zoom 13) ve Keçiören sınırını (Nominatim, ilişki 1811393) okuyup `game/data/` klasörünü üretir.
 
 Harita verisi © OpenStreetMap katkıcıları (ODbL). Yükseklik: AWS Terrain Tiles / SRTM. Three.js MIT lisanslıdır.
 Mağaza adları parodidir; gerçek markalarla bağlantısı yoktur.

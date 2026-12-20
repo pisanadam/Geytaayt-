@@ -4,37 +4,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Geçiören</title>
-<meta name="claude:search" content="Gerçek Keçiören (Ankara) haritası ve yükseklik verisi üzerinde geçen, tarayıcıda oynanan 3D açık dünya oyunu. Yürü, arabaya bin, trafikte sür, yokuş çık ve mahallede görevleri tamamla. Alçak poligonlu binalar, parodi mağaza tabelaları ve mini harita içerir. Sandbox sürüş ve keşif oyunu.">
+<meta name="claude:search" content="Ankara Keçiören ilçesinin tamamının gerçek harita ve yükseklik verisiyle kurulduğu, tarayıcıda oynanan 3D açık dünya oyunu. Yürü, arabaya bin, trafikte sür, GPS ile mahalleler arasında görev yap; gün batımı, gece ışıkları ve gerçekçi gölgeler var. Apartmanlar, balkonlar, camiler ve parodi mağaza tabelalarıyla şehir sandbox ve sürüş oyunu.">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }</script>
 </head>
 <body>
 <div id="app"></div>
 
 <div id="loading">
-  <div class="logo">GEÇİÖREN</div>
-  <div class="sub">gerçek haritalı açık dünya</div>
-  <div class="bar"><div id="loadbar"></div></div>
-  <div id="loadtxt">Harita yükleniyor…</div>
-  <button id="startbtn" hidden>OYNA</button>
-  <div class="keys">
-    <b>WASD</b> yürü / sür · <b>Fare</b> bak · <b>Shift</b> koş · <b>Boşluk</b> zıpla / el freni<br>
-    <b>F</b> arabaya bin / in · <b>H</b> korna · <b>M</b> büyük harita · <b>C</b> kamera · <b>Esc</b> fareyi bırak
+  <div class="poster"></div>
+  <div class="inner">
+    <div class="logo">GEÇİÖREN</div>
+    <div class="sub">Tüm Keçiören · gerçek harita · gerçek yokuşlar</div>
+    <div class="bar"><div id="loadbar"></div></div>
+    <div id="loadtxt">Başlatılıyor…</div>
+    <div id="quality" hidden>
+      <span>Grafik:</span>
+      <button data-q="low">Düşük</button><button data-q="medium">Orta</button><button data-q="high">Yüksek</button><button data-q="ultra">Ultra</button>
+    </div>
+    <button id="startbtn" hidden>OYNA</button>
+    <div class="keys">
+      <b>WASD</b> yürü / sür · <b>Fare</b> bak · <b>Shift</b> koş · <b>Boşluk</b> zıpla / el freni · <b>F</b> araca bin / in<br>
+      <b>M</b> harita (tıkla: GPS hedefi) · <b>H</b> korna · <b>L</b> farlar · <b>C</b> kamera · <b>T</b> saati ilerlet · <b>Esc</b> fareyi bırak
+    </div>
   </div>
 </div>
 
 <div id="hud" hidden>
   <div id="mission"></div>
   <div id="stats"><div id="money">₺0</div><div id="clock"></div></div>
-  <canvas id="minimap" width="220" height="220"></canvas>
+  <div id="mapwrap"><canvas id="minimap" width="440" height="440"></canvas></div>
   <div id="street"></div>
   <div id="speedo" hidden><span id="kmh">0</span><small>km/s</small></div>
   <div id="toast"></div>
   <div id="hint"></div>
+  <div id="fps"></div>
   <div id="attrib">Harita © OpenStreetMap katkıcıları · Yükseklik: SRTM · Mağaza adları parodidir</div>
 </div>
 
-<canvas id="bigmap" hidden></canvas>
+<div id="bigmapwrap" hidden>
+  <canvas id="bigmap"></canvas>
+  <div class="bmhelp">Sürükle: kaydır · Tekerlek / iki parmak: yakınlaştır · Tıkla: GPS hedefi · <b>M</b> kapat</div>
+  <button id="bmclose">✕</button>
+</div>
 
 <div id="touch" hidden>
   <div id="joy"><div id="joyknob"></div></div>
@@ -43,8 +55,9 @@
   <button class="tb" id="tbR">KOŞ</button>
   <button class="tb" id="tbM">HARİTA</button>
   <button class="tb" id="tbH">KORNA</button>
+  <button class="tb" id="tbB">FREN</button>
 </div>
 
-<script type="module" src="main.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
