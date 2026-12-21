@@ -41,7 +41,7 @@ const shim = `(() => {
   window.fetch = (u, o) => {
     const m = typeof u === 'string' && /(?:^|\\/)data\\/([\\w.]+)$/.exec(u);
     if (!m) return real(u, o);
-    const s = D[m[1]];
+    const s = D[m[1]]; delete D[m[1]]; // her dosya bir kez istenir: belleği boşalt
     if (s === undefined) return Promise.resolve(new Response('', { status: 404 }));
     const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     return Promise.resolve(new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))));

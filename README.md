@@ -11,7 +11,7 @@
 - Bina yükseklikleri OSM kat bilgisinden, yoksa bina türü/alanı/ana yola yakınlıktan tahmin edilir
 
 ## Grafik
-- Fiziksel gökyüzü, gün/gece döngüsü (1 sn = 1 oyun dakikası), güneş/ay, yıldızlar, bulutlar, hava durumu
+- Fiziksel gökyüzü, gün/gece döngüsü (gündüz 2 sn = 1 oyun dakikası, gece 4 kat hızlı geçer; oyun 13:00'te başlar), okunur geceler: ay ışığı, şehir ışığı parıltılı gökyüzü, güneş/ay, yıldızlar, bulutlar, hava durumu
 - Gökyüzünden ortam aydınlatması (IBL), yumuşak gölgeler, bloom, GTAO ortam kapatma (Yüksek/Ultra), SMAA, renk düzenleme, hız bulanıklığı
 - Asfalt / Ankara kilit taşı / çim / bozkır toprağı dokuları, ıslak zemin, gerçek geometri şerit çizgileri ve yaya geçitleri
 - Cephe atlası: pencereler (perde), balkon kapıları, dükkân vitrinleri, kepenkler, apartman girişleri; gece yanan pencereler
@@ -25,6 +25,7 @@
 - **Kasmasız akış:** bina, arazi ve donatı parçaları kare başına birkaç ms'lik dilimlerle üretilir
 - Araç/yaya ayrıntı seviyeleri (uzaktaki araçta tekerlek, far, plaka, gölge yok; uzak yayalar çizilmez)
 - Yazılımsal çizimde (donanım hızlandırma kapalı) ve dokunmatik cihazlarda otomatik olarak Düşük ile başlar
+- **Dayanıklılık:** bir hata oyunu dondurmaz (güncelleme/yükleme/çizim ayrı korunur), bozuk konum son geçerli noktaya döner, grafik sürücüsü sıfırlanırsa oyun toparlanır ya da daha düşük ayarla yeniden başlatma önerir
 - `?q=low|medium|high|ultra` kaliteyi zorlar, `?debug` gölgelendirici hata denetimini açar
 
 ## Oynanış

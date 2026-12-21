@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 
+const _nightSky = new THREE.Color('#5d74aa'), _nightGround = new THREE.Color('#2e2c30');
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class SkySystem {
@@ -36,7 +37,30 @@ export class SkySystem {
     this.sunDir = new THREE.Vector3();
     this.lastEnv = -1e9; this.lastEnvDir = new THREE.Vector3();
     this.night = 0;
-    this.makeStars(); this.makeClouds();
+    this.makeStars(); this.makeClouds(); this.makeNightDome();
+  }
+
+  // Gece gökyüzü: fiziksel gökyüzü gece simsiyah kalıyor. Üstüne eklenen (additive) koyu lacivert kubbe ve
+  // ufukta şehir ışıklarının turuncumsu parıltısı geceyi okunur kılar.
+  makeNightDome() {
+    this.domeU = { uNight: { value: 0 } };
+    const m = new THREE.ShaderMaterial({
+      uniforms: this.domeU, side: THREE.BackSide, depthWrite: false, fog: false, transparent: true, blending: THREE.AdditiveBlending, // derinlik uzak düzlemde: yalnız gökyüzü piksellerine düşer
+      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); vec4 p = projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position = p.xyww; }',
+      fragmentShader: `uniform float uNight; varying vec3 vD;
+        void main(){
+          float y = max(vD.y, 0.);
+          vec3 zen = vec3(.012, .02, .055), hor = vec3(.085, .07, .085), glow = vec3(.11, .06, .03);
+          vec3 c = mix(hor, zen, pow(y, .45)) + glow * exp(-y * 14.);
+          gl_FragColor = vec4(c * uNight, 1.);
+        }`,
+    });
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), m);
+    this.dome.scale.setScalar(20000); this.dome.frustumCulled = false; this.dome.renderOrder = -2; this.dome.visible = false;
+    this.scene.add(this.dome);
+    // aynı parıltı ortam (yansıma) haritasına da girsin: yoksa gece araç boyaları simsiyah görünür
+    this.envDome = new THREE.Mesh(this.dome.geometry, m); this.envDome.scale.setScalar(900); this.envDome.frustumCulled = false; this.envDome.visible = false;
+    this.envScene.add(this.envDome);
   }
 
   makeStars() {
@@ -92,10 +116,12 @@ export class SkySystem {
       this.sun.intensity = sstep(-0.05, 0.12, this.sunDir.y) * (3.6 - weather * 2.4);
     } else { // ay ışığı
       this.sun.position.set(-0.4, 0.8, 0.45).normalize();
-      this.sun.color.set('#9fb4e0'); this.sun.intensity = 0.22;
+      this.sun.color.set('#a9bde6'); this.sun.intensity = 0.8;
     }
-    this.hemi.intensity = 0.12 + this.night * 0.35;
-    this.hemi.color.set(this.night > 0.5 ? '#36486e' : '#bcd4ff');
+    // gölgede kalan yerler ve gece için dolgu ışığı (önceden 0.12–0.47: gölgeler ve gece fazla karanlıktı)
+    this.hemi.intensity = 0.28 + this.night * 0.95;
+    this.hemi.color.setRGB(0.74, 0.83, 1).lerp(_nightSky, this.night);
+    this.hemi.groundColor.setRGB(0.35, 0.31, 0.25).lerp(_nightGround, this.night);
     // gölge kamerası odak etrafında, texel'e kilitli
     const sp = this.sun.position.clone().normalize();
     const S = this.Q.shadowRange || 100, texel = (S * 2) / (this.Q.shadowMap || 2048);
@@ -105,13 +131,14 @@ export class SkySystem {
     this.sun.target.updateMatrixWorld();
     // sis
     const fogDay = new THREE.Color().setHSL(0.58, 0.18 + 0.1 * (1 - weather), 0.78 - weather * 0.1);
-    const fogSet = new THREE.Color('#e0b48e'), fogNight = new THREE.Color('#0d121c');
+    const fogSet = new THREE.Color('#e0b48e'), fogNight = new THREE.Color('#1f2232');
     const fc = fogDay.clone().lerp(fogSet, warm * day * 0.75).lerp(fogNight, this.night);
     this.scene.fog.color.copy(fc).convertSRGBToLinear();
     this.scene.fog.density = this.Q.fog * (1 + weather * 1.6) * (1 + this.night * 0.4);
     this.stars.material.opacity = this.night * (1 - weather) * 0.9;
     this.stars.visible = this.stars.material.opacity > 0.01; // gündüz çizilmesin
     this.stars.position.copy(cam.position);
+    this.domeU.uNight.value = this.night * (1 - weather * 0.4); this.dome.visible = this.envDome.visible = this.night > 0.01; this.dome.position.copy(cam.position);
     this.clouds.position.set(cam.position.x, cam.position.y + 1900, cam.position.z);
     this.cloudU.time.value += dt; this.cloudU.cover.value = 0.38 + weather * 0.55;
     this.cloudU.sunDir.value.copy(this.sunDir);
@@ -126,9 +153,9 @@ export class SkySystem {
       const rt = this.pmrem.fromScene(this.envScene, 0, 1, 2000);
       this.scene.environment = rt.texture;
       if (this.envRT) this.envRT.dispose(); this.envRT = rt;
-      this.scene.environmentIntensity = 0.05 + day * 0.26;
+      this.scene.environmentIntensity = 0.1 + day * 0.3 + this.night * 1.2;
     }
-    this.r.toneMappingExposure = 0.82 + this.night * 0.3;
+    this.r.toneMappingExposure = 0.84 + this.night * 0.46;
     return { night: this.night, day, warm };
   }
 }

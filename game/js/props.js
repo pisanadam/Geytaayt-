@@ -86,7 +86,7 @@ export class Props {
     this.markMat = new THREE.MeshStandardMaterial({ name: 'p_markMat', color: '#dcdcd2', roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     this.makeDecks();
   }
-  setNight(v) { this.lampMat.emissiveIntensity = 0.1 + v * 4; this.poolMat.opacity = v * 0.2; }
+  setNight(v) { this.lampMat.emissiveIntensity = 0.1 + v * 4; this.poolMat.opacity = v * 0.5; }
 
   makeDecks() {
     const A = new Acc(), C = lin('#8d8a84'), D = lin('#505052');

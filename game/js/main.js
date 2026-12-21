@@ -196,16 +196,25 @@ function stream(px, pz, budgetMs) {
   const t0 = performance.now(); ctl.until = t0 + budgetMs;
   if (t0 - lastPlan > 350) { requestTiles(px, pz); plan(px, pz); lastPlan = t0; }
   for (;;) {
-    if (active) {
-      const r = active.it.next();
-      if (!r.done) return;
-      finishJob(active.j, r.value); active = null;
+    if (!active && performance.now() > ctl.until) return;
+    const j = active ? active.j : jobs.shift();
+    if (!j) return;
+    try {
+      if (active) {
+        const r = active.it.next();
+        if (!r.done) return;
+        active = null; finishJob(j, r.value);
+      } else if (needed(j, chunks.get(j.k)) && !gaveUp(j)) runJob(j);
+    } catch (e) {
+      // yarım işi bırak; aynı parça art arda hata verirse bir süre denenmez (her karede takılmasın)
+      active = null; const f = failed.get(j.k + j.t); failed.set(j.k + j.t, { n: (f ? f.n : 0) + 1, t: performance.now() });
+      console.error('[akış] ' + j.t + ' ' + j.k, e);
     }
-    if (!jobs.length || performance.now() > ctl.until) return;
-    const j = jobs.shift();
-    if (needed(j, chunks.get(j.k))) runJob(j);
+    if (!active && (!jobs.length || performance.now() > ctl.until)) return;
   }
 }
+const failed = new Map();
+const gaveUp = (j) => { const f = failed.get(j.k + j.t); return !!f && f.n >= 2 && performance.now() - f.t < 15000; };
 
 // ---------------------------------------------------------------- oyuncu
 const player = { x: 0, z: 0, y: 0, vy: 0, heading: 0, onGround: true, vehicle: null, money: 500, speed: 0, wanted: 0 };
@@ -260,7 +269,7 @@ plan(player.x, player.z);
 const keys = {};
 const input = { run: false, jump: false, brake: false };
 let camYaw = 0, camPitch = 0.22, camDist = 5.5, lastLook = -10, now = 0, timeScale = 1;
-let gameMin = 16 * 60 + 40, weather = 0.15, weatherT = 0.15, headlights = false;
+let gameMin = 13 * 60, weather = 0.15, weatherT = 0.15, headlights = false;
 addEventListener('keydown', (e) => {
   if (e.repeat) return; keys[e.code] = true;
   if (!started) return;
@@ -772,7 +781,15 @@ function frame(ts) {
   requestAnimationFrame(frame);
   const fs = performance.now(), interval = lastTs ? ts - lastTs : 16; lastTs = ts;
   clock.update(ts); const dt = Math.min(0.05, clock.getDelta()); now += dt;
-  if (started) {
+  // her bölüm ayrı korunur: birinde hata olursa oyun donmaz, çizim sürer
+  if (started) { try { update(dt); } catch (e) { frameError('güncelleme', e); } guardState(); }
+  try { stream(player.x, player.z, started ? (frameMs > 25 ? 3 : 6) : 24); } catch (e) { frameError('akış', e); }
+  try { render(dt); } catch (e) { frameError('çizim', e); }
+  fpsN++; const pn = performance.now(); if (!fpsT) fpsT = pn; if (pn - fpsT > 1000) { frameMs = (pn - fpsT) / fpsN; $('fps').textContent = `${Math.round(fpsN * 1000 / (pn - fpsT))} FPS · ${qName}${AQ.scale < 0.99 ? ' · çözünürlük %' + Math.round(AQ.scale * 100) : ''}${AQ.step ? ' · oto ' + AQ.step : ''}`; fpsN = 0; fpsT = pn; }
+  adapt(interval, performance.now() - fs);
+}
+function update(dt) {
+  {
     if (player.vehicle) updateCar(dt); else updateFoot(dt);
     // trafik
     for (let i = traffic.list.length - 1; i >= 0; i--) {
@@ -807,7 +824,8 @@ function frame(ts) {
     if (tgt && gpsT <= 0) { gpsT = 2.5; gps = world.route(player.x, player.z, tgt.x, tgt.z); }
     beam.material.opacity = 0.18 + Math.sin(now * 3) * 0.06; ring.rotation.y += dt;
     // saat / hava
-    gameMin = (gameMin + dt * timeScale) % 1440;
+    // gündüz 2 sn = 1 oyun dakikası (gün ~26 dk); gece 4 kat hızlı geçer (~5 dk)
+    gameMin = (gameMin + dt * timeScale * (0.5 + 1.5 * sky.night)) % 1440;
     if (Math.random() < dt / 240) weatherT = Math.random() < 0.7 ? Math.random() * 0.35 : 0.6 + Math.random() * 0.35;
     weather += (weatherT - weather) * dt * 0.02;
     hudT -= dt;
@@ -831,7 +849,9 @@ function frame(ts) {
     }
     if (amb) amb.gain.value = 0.035 + (1 - sky.night) * 0.03;
   }
-  stream(player.x, player.z, started ? (frameMs > 25 ? 3 : 6) : 24);
+}
+function render(dt) {
+  if (ctxLost) return;
   updateCamera(dt);
   const env = sky.update(gameMin, camera, player, dt, weather);
   buildings.night.value = env.night; props.setNight(env.night); traffic.night = env.night;
@@ -841,9 +861,46 @@ function frame(ts) {
   AQ.frame++;
   if (post) { post.grade.uniforms.uSpeed.value = player.vehicle ? clamp((Math.abs(player.vehicle.speed) - 18) / 25, 0, 1) : 0; post.render(dt, env); }
   else renderer.render(scene, camera);
-  fpsN++; const pn = performance.now(); if (!fpsT) fpsT = pn; if (pn - fpsT > 1000) { frameMs = (pn - fpsT) / fpsN; $('fps').textContent = `${Math.round(fpsN * 1000 / (pn - fpsT))} FPS · ${qName}${AQ.scale < 0.99 ? ' · çözünürlük %' + Math.round(AQ.scale * 100) : ''}${AQ.step ? ' · oto ' + AQ.step : ''}`; fpsN = 0; fpsT = pn; }
-  adapt(interval, performance.now() - fs);
 }
+
+// ---------------------------------------------------------------- dayanıklılık
+// aynı hatayı her karede konsola basma; sürekli tekrarlıyorsa oyuncuya söyle
+const errSeen = new Map();
+function frameError(where, e) {
+  const k = where + ': ' + (e && e.message);
+  const n = (errSeen.get(k) || 0) + 1; errSeen.set(k, n);
+  if (n <= 3) console.error('[hata] ' + k, e);
+  if (n === 120) toast('Bir sorun oluştu,\noyun toparlanmaya çalışıyor', 3);
+}
+// fizik bir şekilde NaN/sonsuz üretirse (oyun "donar") son geçerli konuma dön
+const good = { x: 0, y: 0, z: 0, ok: false };
+function guardState() {
+  const v = player.vehicle;
+  const fine = Number.isFinite(player.x + player.y + player.z + camYaw + camPitch) && (!v || Number.isFinite(v.x + v.y + v.z + v.speed + v.heading + (v.vx || 0) + (v.vz || 0)));
+  if (fine && player.y > -500) { good.x = player.x; good.y = player.y; good.z = player.z; good.ok = true; return; }
+  console.warn('[hata] geçersiz konum, son geçerli konuma dönülüyor');
+  if (!Number.isFinite(camYaw + camPitch)) { camYaw = 0; camPitch = 0.22; }
+  // bozuk değer bir alandan ötekine yeniden bulaşmasın: tüm sayısal alanları temizle
+  for (const o of v ? [player, v] : [player]) for (const k in o) if (typeof o[k] === 'number' && !Number.isFinite(o[k])) o[k] = 0;
+  if (!good.ok) { good.x = spawn.x; good.z = spawn.z; good.y = world.ground(good.x, good.z, 3000); }
+  if (v) { v.x = good.x; v.z = good.z; v.y = world.ground(good.x, good.z, good.y + 2); v.speed = v.vx = v.vz = 0; if (!Number.isFinite(v.heading)) v.heading = 0; if (v.vy !== undefined) v.vy = 0; v.place?.(0); }
+  player.x = good.x; player.z = good.z; player.y = world.ground(good.x, good.z, good.y + 2); if (player.vy !== undefined) player.vy = 0;
+}
+// grafik bağlamı kaybolursa (sürücü sıfırlanması, bellek baskısı): Three.js geri gelişte yeniden kurar;
+// biz gökyüzü ortam haritasını/gölgeleri yenileyip bir kademe düşürürüz. Gelmezse yeniden yükleme düğmesi.
+let ctxLost = false, ctxTimer = 0;
+canvas.addEventListener('webglcontextlost', () => {
+  ctxLost = true; console.warn('[grafik] bağlam kayboldu');
+  try { if (!userChoseQ) { const order = ['low', 'medium', 'high', 'ultra']; localStorage.setItem('geciorenAutoQ', order[Math.max(0, order.indexOf(qName) - 1)]); } } catch (e) {}
+  const box = $('ctxlost'); box.hidden = false; $('ctxmsg').textContent = 'Grafik sürücüsü sıfırlandı, toparlanıyor…'; $('ctxbtn').hidden = true;
+  clearTimeout(ctxTimer); ctxTimer = setTimeout(() => { if (ctxLost) { $('ctxmsg').textContent = 'Grafik toparlanamadı. Oyunu daha düşük ayarla yeniden başlatmak için:'; $('ctxbtn').hidden = false; } }, 6000);
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  ctxLost = false; clearTimeout(ctxTimer); $('ctxlost').hidden = true; console.warn('[grafik] bağlam geri geldi');
+  sky.lastEnv = -1e9; renderer.shadowMap.needsUpdate = true;
+  if (AQ.on) degrade();
+});
+$('ctxbtn').addEventListener('click', () => location.reload());
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); post?.setSize(innerWidth, innerHeight); if (!bmw.hidden) drawBig(); });
 // başka ekrana taşınınca piksel oranı değişebilir
 matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', () => { AQ.basePR = Math.min(devicePixelRatio, Q.pr); setScale(AQ.scale); });
