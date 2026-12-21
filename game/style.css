@@ -36,7 +36,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #mission:empty { display: none; }
 #mission .t { color: #ffd84a; font-weight: 800; font-size: 13px; letter-spacing: .06em; }
 #mission .tm { font-variant-numeric: tabular-nums; color: #9fe39f; font-weight: 700; }
-#stats { position: absolute; right: 18px; top: 12px; text-align: right; }
+#stats { position: absolute; right: 70px; top: 12px; text-align: right; }
 #money { font-size: 36px; font-weight: 900; color: #8fe08f; font-variant-numeric: tabular-nums; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000; }
 #clock { font-size: 18px; font-weight: 700; text-shadow: 2px 2px 0 #000; }
 #mapwrap { position: absolute; left: 18px; bottom: 18px; width: 220px; height: 220px; border-radius: 50%; overflow: hidden;
@@ -52,6 +52,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #hint { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); background: rgba(0,0,0,.65); padding: 7px 14px; border-radius: 4px; font-size: 15px; display: none; }
 #fps { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); font-size: 11px; opacity: .55; }
 #attrib { position: absolute; right: 8px; bottom: 4px; font-size: 10px; opacity: .55; }
+
+.fsb { position: absolute; right: 14px; top: 14px; z-index: 2; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
+  border-radius: 10px; border: 2px solid rgba(255,255,255,.35); background: rgba(0,0,0,.45); color: #fff; }
+.fsb:hover { background: rgba(0,0,0,.65); border-color: rgba(255,255,255,.6); }
+.fsb:focus-visible { outline: 3px solid #ffd84a; outline-offset: 2px; }
+.fsb svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.fsb .out, .isfs .fsb .in { display: none; }
+.isfs .fsb .out { display: inline; }
 
 #bigmapwrap { position: fixed; inset: 0; z-index: 9; background: rgba(8,10,14,.85); }
 #bigmap { position: absolute; inset: 3vh 3vw; width: 94vw; height: 94vh; border-radius: 6px; cursor: crosshair; }

@@ -30,7 +30,7 @@
 ## Oynanış
 Trafik ve yayalar, araca binme (sahibi pek sevinmez), görevler, GPS rotası, mini harita, büyük harita (tıkla → GPS hedefi), sokak adı + mahalle + rakım göstergesi, farlar, korna, dokunmatik kontroller.
 
-**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca bin/in · **M** harita · **H** korna · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava
+**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca bin/in · **M** harita · **H** korna · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava · **O** tam ekran (sağ üstteki düğme de var)
 
 ## Çalıştırmak
 ```

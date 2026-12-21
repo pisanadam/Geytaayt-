@@ -17,6 +17,27 @@ const loadbar = $('loadbar'), loadtxt = $('loadtxt');
 const progress = (p, t) => { loadbar.style.width = (p * 100).toFixed(0) + '%'; if (t) loadtxt.textContent = t; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+// ---------------------------------------------------------------- tam ekran
+// yükleme sırasında da çalışsın diye en başta kurulur; sonradan tanımlanan hiçbir şeye dayanmaz
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function fsSay(s) { if ($('hud').hidden) loadtxt.textContent = s.replace('\n', ' '); else toast(s, 2.6); }
+async function toggleFullscreen() {
+  const root = document.documentElement, req = root.requestFullscreen || root.webkitRequestFullscreen;
+  try {
+    if (fsEl()) { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); fsSync(); return; }
+    if (!req) return fsSay('Bu cihaz tam ekranı\ndesteklemiyor');
+    if (document.fullscreenEnabled === false && !document.webkitFullscreenEnabled) return fsSay('Tam ekrana burada izin yok:\noyunu ayrı sekmede aç');
+    await req.call(root, { navigationUI: 'hide' }); fsSync();
+    if (IS_TOUCH) screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+    else if (!$('hud').hidden && $('bigmapwrap').hidden) document.querySelector('#app canvas')?.requestPointerLock?.()?.catch?.(() => {});
+  } catch (e) { fsSay('Tam ekrana geçilemedi'); }
+}
+const fsSync = () => document.documentElement.classList.toggle('isfs', !!fsEl());
+document.addEventListener('fullscreenchange', fsSync); document.addEventListener('webkitfullscreenchange', fsSync);
+// tıklamadan sonra odak düğmede kalırsa Boşluk tuşu onu yeniden tetikler
+document.querySelectorAll('.fsb').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); toggleFullscreen(); }));
+addEventListener('keydown', (e) => { if (e.code === 'KeyO' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleFullscreen(); });
+
 // ---------------------------------------------------------------- kalite
 const PRESETS = {
   low: { lq: true, farStep: 120, pr: 1, shadows: false, shadowMap: 1024, shadowRange: 50, post: false, smaa: false, ao: false, terrainN: 32, maskFar: 128, maskNear: 512, viewR: 750, detailR: 130, treeR: 260, treeDensity: 0.35, fog: 0.0017, cars: 14, peds: 14, parked: 10, atlas: 128 },
