@@ -135,9 +135,19 @@ for _ in range(1):
     hm = np.apply_along_axis(lambda r: np.convolve(np.pad(r, 1, mode='edge'), k, 'valid'), 1, hm)
     hm = np.apply_along_axis(lambda r: np.convolve(np.pad(r, 1, mode='edge'), k, 'valid'), 0, hm)
 hmin = float(hm.min())
-# yükseklik: desimetre, uint16 little-endian, base64 metin (her sunucuda sunulabilsin diye)
-with open(OUT + '/hm.txt', 'w') as fh:
-    fh.write(base64.b64encode(np.round((hm - hmin) * 10).astype('<u2').tobytes()).decode('ascii'))
+# yükseklik: desimetre (uint16). Satır içi fark kodlaması: her örnek soldakine (satır başı üsttekine) göre
+# 1 bayt (fark+128, 1..255); sığmazsa 0 kaçış baytı + 2 bayt mutlak değer (little-endian). Sonra base64 metin.
+def enc_hm(q):
+    H_, W_ = q.shape
+    pred = np.zeros_like(q, dtype=np.int32); pred[:, 1:] = q[:, :-1]; pred[1:, 0] = q[:-1, 0]
+    d = (q.astype(np.int32) - pred).ravel(); flat = q.ravel()
+    out = bytearray()
+    for k, v in enumerate(d.tolist()):
+        if -127 <= v <= 127: out.append(v + 128)
+        else: out += bytes((0, int(flat[k]) & 255, int(flat[k]) >> 8))
+    return base64.b64encode(bytes(out)).decode('ascii')
+with open(OUT + '/hmd.txt', 'w') as fh:
+    fh.write(enc_hm(np.round((hm - hmin) * 10).astype(np.uint16)))
 def H(x, z):
     fi = min(max((x - x_min) / HS, 0), GW - 1.001); fj = min(max((z - z_min) / HS, 0), GH - 1.001)
     i, j = int(fi), int(fj); fx, fy = fi - i, fj - j

@@ -1,33 +1,39 @@
 // Sokak donatısı: ağaçlar, sokak lambaları (gece ışık havuzları), bordürler, köprüler.
 import * as THREE from 'three';
-import { CHUNK, DRIVE, hash, pip, closestOnSeg } from './world.js';
+import { CHUNK, DRIVE, hash, pip, closestOnSeg, FBuf, fastBounds } from './world.js';
 import { mulberry } from './textures.js';
 
 class Acc {
-  constructor(uv) { this.p = []; this.n = []; this.c = []; this.uv = uv ? [] : null; }
-  v(x, y, z, nx, ny, nz, c, u, w) { this.p.push(x, y, z); this.n.push(nx, ny, nz); if (c) this.c.push(c.r, c.g, c.b); if (this.uv) this.uv.push(u, w); }
+  constructor(uv) { this.p = new FBuf(); this.n = new FBuf(); this.c = new FBuf(); this.uv = uv ? new FBuf() : null; }
+  v(x, y, z, nx, ny, nz, c, u, w) { this.p.p3(x, y, z); this.n.p3(nx, ny, nz); if (c) this.c.p3(c.r, c.g, c.b); if (this.uv) this.uv.p2(u, w); }
   geo() {
-    if (!this.p.length) return null;
+    if (!this.p.l) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
-    if (this.c.length) g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.computeBoundingSphere(); return g;
+    g.setAttribute('position', new THREE.BufferAttribute(this.p.out(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n.out(), 3));
+    if (this.c.l) g.setAttribute('color', new THREE.BufferAttribute(this.c.out(), 3));
+    if (this.uv) g.setAttribute('uv', new THREE.BufferAttribute(this.uv.out(), 2));
+    fastBounds(g, THREE); return g;
   }
   // önceden yapılmış geometriyi dönüşümle ekle
   addGeo(src, m, col, jitter) {
-    const p = src.attributes.position, n = src.attributes.normal, nm = new THREE.Matrix3().getNormalMatrix(m), v = new THREE.Vector3(), w = new THREE.Vector3();
-    const idx = src.index ? src.index.array : null, cnt = idx ? idx.length : p.count;
+    const P = src.attributes.position.array, N = src.attributes.normal.array, e = m.elements, q = _nm.getNormalMatrix(m).elements;
+    const idx = src.index ? src.index.array : null, cnt = idx ? idx.length : P.length / 3, hx = e[12] * 13 | 0;
+    this.p.need(cnt * 3); this.n.need(cnt * 3); if (col) this.c.need(cnt * 3);
     for (let k = 0; k < cnt; k++) {
-      const i = idx ? idx[k] : k;
-      v.fromBufferAttribute(p, i).applyMatrix4(m); w.fromBufferAttribute(n, i).applyMatrix3(nm).normalize();
-      let cc = col;
-      if (jitter) { const s = 0.75 + 0.5 * ((v.y - m.elements[13]) / jitter) + (hash(i * 7 + (m.elements[12] * 13 | 0)) - 0.5) * 0.15; cc = { r: col.r * s, g: col.g * s, b: col.b * s }; }
-      this.v(v.x, v.y, v.z, w.x, w.y, w.z, cc);
+      const i = idx ? idx[k] : k, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = N[i * 3], b = N[i * 3 + 1], c = N[i * 3 + 2];
+      const vy = e[1] * x + e[5] * y + e[9] * z + e[13];
+      this.p.p3(e[0] * x + e[4] * y + e[8] * z + e[12], vy, e[2] * x + e[6] * y + e[10] * z + e[14]);
+      let nx = q[0] * a + q[3] * b + q[6] * c, ny = q[1] * a + q[4] * b + q[7] * c, nz = q[2] * a + q[5] * b + q[8] * c;
+      const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; this.n.p3(nx / l, ny / l, nz / l);
+      if (!col) continue;
+      if (jitter) { const s = 0.75 + 0.5 * ((vy - e[13]) / jitter) + (hash(i * 7 + hx) - 0.5) * 0.15; this.c.p3(col.r * s, col.g * s, col.b * s); }
+      else this.c.p3(col.r, col.g, col.b);
     }
   }
 }
-const lin = (h) => new THREE.Color(h).convertSRGBToLinear();
+const LIN = new Map(); // salt okunur renk önbelleği
+const lin = (h) => { let c = LIN.get(h); if (!c) LIN.set(h, c = new THREE.Color(h).convertSRGBToLinear()); return c; };
+const _nm = new THREE.Matrix3();
 
 // ağaç parçaları
 function crownGeo(seed) {
@@ -107,7 +113,10 @@ export class Props {
   }
 
   // ---------- chunk ----------
-  build(cx, cz, level) {
+  build(cx, cz, level) { const it = this.buildIter(cx, cz, level, { until: Infinity }); let r; while (!(r = it.next()).done); return r.value; }
+  // zaman dilimli inşa (bkz. Buildings.buildIter)
+  *buildIter(cx, cz, level, ctl) {
+    const over = () => performance.now() > ctl.until;
     const w = this.w, x0 = w.X0 + cx * CHUNK, z0 = w.Z0 + cz * CHUNK, x1 = x0 + CHUNK, z1 = z0 + CHUNK;
     const r = mulberry(cx * 7919 + cz * 104729);
     const T = new Acc(), B = new Acc(), M = new Acc(), K = new Acc(), L = new Acc(), PL = new Acc(true);
@@ -140,7 +149,9 @@ export class Props {
           if (!pip(x, z, a.p) || blocked(x, z, 2)) continue;
           const kind = a.k === 'cem' ? (r() < 0.7 ? 2 : 0) : a.k === 'wood' ? (r() < 0.7 ? 1 : 0) : a.k === 'orchard' ? 0 : r() < 0.18 ? 1 : r() < 0.08 ? 2 : 0;
           tree(x, z, kind, a.k === 'orchard' ? 0.55 + r() * 0.2 : 0.75 + r() * 0.55);
+          if (over()) yield;
         }
+        if (over()) yield;
       }
       // bahçe ağaçları (gecekondu/konut aralarında)
       for (let i = 0; i < 40 * this.Q.treeDensity; i++) {
@@ -148,10 +159,11 @@ export class Props {
         const nb = w.buildingsNear(x, z); if (!nb.length) continue;
         if (blocked(x, z, 3)) continue;
         tree(x, z, r() < 0.12 ? 2 : 0, 0.6 + r() * 0.5);
+        if (over()) yield;
       }
       // OSM ağaçları
       const ot = w.treesOSM;
-      for (let i = 0; i < ot.length; i += 2) if (inChunk(ot[i], ot[i + 1])) tree(ot[i], ot[i + 1], 0, 0.8 + r() * 0.4);
+      for (let i = 0; i < ot.length; i += 2) if (inChunk(ot[i], ot[i + 1])) { tree(ot[i], ot[i + 1], 0, 0.8 + r() * 0.4); if (over()) yield; }
     }
     // yollar boyunca: ağaç, lamba, bordür
     const seen = new Set();
@@ -198,15 +210,17 @@ export class Props {
           }
         }
         acc += Ls;
+        if (over()) yield;
       }
     }
     // yol çizgileri ve yaya geçitleri (gerçek geometri, her mesafede net)
     const MK = new Acc();
-    for (const rd of seen) if (rd.drive && !rd.tu && rd.t !== 'service' && rd.w >= 7.5 && (level >= 2 || rd.w >= 9)) this.markRoad(MK, rd, inChunk);
+    for (const rd of seen) if (rd.drive && !rd.tu && rd.t !== 'service' && rd.w >= 7.5 && (level >= 2 || rd.w >= 9)) { this.markRoad(MK, rd, inChunk); if (over()) yield; }
     if (level >= 2) this.crosswalks(MK, x0, z0, inChunk);
+    if (over()) yield;
     const group = new THREE.Group(); group.matrixAutoUpdate = false;
     const add = (acc, mat, shadow = true) => { const g = acc.geo(); if (!g) return; const m = new THREE.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); };
-    add(T, this.treeMat); add(B, this.barkMat); add(M, this.metalMat); add(K, this.concreteMat); add(L, this.lampMat, false); add(MK, this.markMat, false);
+    for (const [acc, mat, sh] of [[T, this.treeMat], [B, this.barkMat], [M, this.metalMat], [K, this.concreteMat], [L, this.lampMat, false], [MK, this.markMat, false]]) { add(acc, mat, sh); if (over()) yield; }
     const pg = PL.geo(); if (pg) { const pm = new THREE.Mesh(pg, this.poolMat); pm.renderOrder = 2; group.add(pm); }
     this.scene.add(group);
     return group;

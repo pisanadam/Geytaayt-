@@ -19,14 +19,18 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // ---------------------------------------------------------------- kalite
 const PRESETS = {
-  low: { farStep: 120, pr: 1, shadows: false, shadowMap: 1024, shadowRange: 50, post: false, smaa: false, ao: false, terrainN: 32, maskFar: 128, maskNear: 512, viewR: 750, detailR: 130, treeR: 260, treeDensity: 0.35, fog: 0.0017, cars: 14, peds: 14, parked: 10, atlas: 128 },
+  low: { lq: true, farStep: 120, pr: 1, shadows: false, shadowMap: 1024, shadowRange: 50, post: false, smaa: false, ao: false, terrainN: 32, maskFar: 128, maskNear: 512, viewR: 750, detailR: 130, treeR: 260, treeDensity: 0.35, fog: 0.0017, cars: 14, peds: 14, parked: 10, atlas: 128 },
   medium: { farStep: 90, pr: 1.25, shadows: true, shadowMap: 2048, shadowRange: 85, post: true, smaa: true, ao: false, terrainN: 48, maskFar: 256, maskNear: 512, viewR: 1300, detailR: 300, treeR: 600, treeDensity: 0.75, fog: 0.00095, cars: 26, peds: 26, parked: 22, atlas: 256 },
   high: { farStep: 60, pr: 1.5, shadows: true, shadowMap: 4096, shadowRange: 130, post: true, smaa: true, ao: true, terrainN: 64, maskFar: 256, maskNear: 1024, viewR: 1900, detailR: 420, treeR: 950, treeDensity: 1, fog: 0.0006, cars: 38, peds: 40, parked: 30, atlas: 256 },
   ultra: { farStep: 60, pr: 2, shadows: true, shadowMap: 4096, shadowRange: 160, post: true, smaa: true, ao: true, terrainN: 64, maskFar: 512, maskNear: 1024, viewR: 2600, detailR: 600, treeR: 1300, treeDensity: 1.15, fog: 0.00045, cars: 46, peds: 52, parked: 36, atlas: 256 },
 };
-let qName = IS_TOUCH ? 'low' : 'medium';
-try { qName = localStorage.getItem('geciorenQ') || qName; } catch (e) {}
-const qp = new URLSearchParams(location.search).get('q'); if (qp && PRESETS[qp]) qName = qp;
+// grafik birimi: yazılımsal çizim (donanım hızlandırma kapalı) ise en düşük ayar
+const GPU = (() => { try { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return ''; const e = gl.getExtension('WEBGL_debug_renderer_info'); const r = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext(); return r; } catch (e) { return ''; } })();
+const SOFT_GPU = /swiftshader|llvmpipe|softpipe|basic render|microsoft basic/i.test(GPU);
+let qName = IS_TOUCH || SOFT_GPU ? 'low' : 'medium', userChoseQ = false;
+try { const u = localStorage.getItem('geciorenQ'); if (u) { qName = u; userChoseQ = true; } else qName = localStorage.getItem('geciorenAutoQ') || qName; } catch (e) {}
+const qp = new URLSearchParams(location.search).get('q'); if (qp && PRESETS[qp]) { qName = qp; userChoseQ = true; }
+if (!PRESETS[qName]) qName = 'medium';
 const qBox = $('quality'); qBox.hidden = false;
 const markQ = () => qBox.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.q === qName));
 markQ();
@@ -46,6 +50,8 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
+// eşzamanlı derleme hatası sorgusu paralel gölgelendirici derlemesini bloke eder (hata ayıklamada ?debug ile açılır)
+renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('debug');
 $('app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 30000);
@@ -129,34 +135,54 @@ function plan(px, pz) {
   }
 }
 function unload(k, c) {
+  if (active && active.j.k === k) active = null; // yarım kalan işi bırak
   if (c.terr) terrain.dispose(c.terr, c.cx, c.cz);
   if (c.bld) buildings.dispose(c.bld);
   if (c.props) props.dispose(c.props);
   if (c.signs) buildings.dispose(c.signs);
   chunks.delete(k);
 }
+// planlamadan sonra durum değişmiş olabilir: iş hâlâ gerekli mi?
+function needed(j, c) {
+  if (j.t === 'terr') return !c || !c.terr;
+  if (!c || !c.terr) return false;
+  if (j.t === 'mask') return c.terr.maskRes !== Q.maskNear;
+  if (j.t === 'bld') return !c.bld || c.bldDetail !== j.detail;
+  if (j.t === 'props') return c.propsLevel !== j.level;
+  return !c.signs;
+}
+// eski sürüm yenisi hazır olana kadar görünür kalır
+function finishJob(j, res) {
+  const c = chunks.get(j.k);
+  if (j.t === 'terr') c.terr = res;
+  else if (j.t === 'bld') { if (c.bld) buildings.dispose(c.bld); c.bld = res; c.bldDetail = j.detail; }
+  else { if (c.props) props.dispose(c.props); c.props = res; c.propsLevel = j.level; }
+}
 function runJob(j) {
   let c = chunks.get(j.k); if (!c) chunks.set(j.k, c = { cx: j.cx, cz: j.cz });
-  if (j.t === 'terr') { c.terr = terrain.build(j.cx, j.cz, j.d < Q.detailR ? Q.maskNear : Q.maskFar); }
+  if (j.t === 'terr') active = { j, it: terrain.buildIter(j.cx, j.cz, j.d < Q.detailR ? Q.maskNear : Q.maskFar, ctl) };
   else if (j.t === 'mask') terrain.upgradeMask(c.terr, j.cx, j.cz, Q.maskNear);
-  else if (j.t === 'bld') {
-    if (c.bld) buildings.dispose(c.bld);
-    c.bld = buildings.build(world.bchunks.get(j.k) || [], j.detail); c.bldDetail = j.detail;
-  } else if (j.t === 'props') {
-    if (c.props) props.dispose(c.props);
-    c.props = j.level ? props.build(j.cx, j.cz, j.level) : null; c.propsLevel = j.level;
+  else if (j.t === 'bld') active = { j, it: buildings.buildIter(world.bchunks.get(j.k) || [], j.detail, ctl) };
+  else if (j.t === 'props') {
+    if (j.level) active = { j, it: props.buildIter(j.cx, j.cz, j.level, ctl) };
+    else { if (c.props) props.dispose(c.props); c.props = null; c.propsLevel = 0; }
   } else if (j.t === 'signs') c.signs = buildings.poiSigns(poiByChunk.get(j.k) || [], signStyle);
 }
+// büyük işler (bina/donatı) üreteçtir: bütçe dolunca durur, sonraki karede kaldığı yerden sürer
+let active = null;
+const ctl = { until: 0 };
 function stream(px, pz, budgetMs) {
-  const t0 = performance.now();
+  const t0 = performance.now(); ctl.until = t0 + budgetMs;
   if (t0 - lastPlan > 350) { requestTiles(px, pz); plan(px, pz); lastPlan = t0; }
-  while (jobs.length && performance.now() - t0 < budgetMs) {
+  for (;;) {
+    if (active) {
+      const r = active.it.next();
+      if (!r.done) return;
+      finishJob(active.j, r.value); active = null;
+    }
+    if (!jobs.length || performance.now() > ctl.until) return;
     const j = jobs.shift();
-    // planlamadan sonra durum değişmiş olabilir
-    const c = chunks.get(j.k);
-    if (j.t !== 'terr' && (!c || !c.terr)) continue;
-    if (j.t === 'terr' && c && c.terr) continue;
-    runJob(j);
+    if (needed(j, chunks.get(j.k))) runJob(j);
   }
 }
 
@@ -337,7 +363,7 @@ function toggleVehicle() {
     if (world.insideBuilding(ex, ez)) { ex = v.x - fz * (v.T.W / 2 + 0.8); ez = v.z + fx * (v.T.W / 2 + 0.8); }
     player.x = ex; player.z = ez; player.y = world.ground(ex, ez, v.y + 1); player.vehicle = null; v.player = false; v.vx = v.vz = 0; v.speed = 0; v.brake = false;
     v.parked = v.parked || 'player';
-    player.mesh.visible = true; $('speedo').hidden = true; camDist = 5.5; headSpot.visible = false;
+    player.mesh.visible = true; $('speedo').hidden = true; camDist = 5.5; headSpot.intensity = 0;
     return;
   }
   let best = null, bd = 6.5;
@@ -358,8 +384,9 @@ function toggleVehicle() {
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // far spotu (oyuncu aracı)
+// far ışığı sahnede hep var, yalnız şiddeti değişir: görünürlüğü değiştirmek ışık sayısını değiştirip tüm gölgelendiricileri yeniden derletir
 const headSpot = new THREE.SpotLight('#fff1d8', 0, 80, 0.5, 0.5, 1.6);
-headSpot.visible = false; scene.add(headSpot, headSpot.target);
+scene.add(headSpot, headSpot.target);
 
 // ---------------------------------------------------------------- görevler + GPS
 const missionEl = $('mission');
@@ -624,9 +651,9 @@ function updateCar(dt) {
     skid.gain.value = clamp((v.slip || 0) - 3, 0, 6) * 0.025;
   }
   // gece farlar
-  headSpot.visible = headlights || sky.night > 0.4;
-  if (headSpot.visible) {
-    headSpot.intensity = 260; headSpot.position.set(v.x + fx * (v.T.L / 2 + 0.3), v.y + 0.75, v.z + fz * (v.T.L / 2 + 0.3));
+  const lightsOn = headlights || sky.night > 0.4;
+  headSpot.intensity = lightsOn ? 260 : 0;
+  if (lightsOn) { headSpot.position.set(v.x + fx * (v.T.L / 2 + 0.3), v.y + 0.75, v.z + fz * (v.T.L / 2 + 0.3));
     headSpot.target.position.set(v.x + fx * 30, world.ground(v.x + fx * 30, v.z + fz * 30, v.y + 2), v.z + fz * 30); headSpot.target.updateMatrixWorld();
   }
 }
@@ -660,11 +687,69 @@ function updateCamera(dt) {
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
 }
 
+// ---------------------------------------------------------------- uyarlanır kalite
+// Kare süresini izler. GPU yetişemiyorsa önce çözünürlüğü düşürür, yetmezse ayarları
+// kademe kademe kapatır; işlemci yetişemiyorsa doğrudan görüş mesafesini/trafiği azaltır.
+const AQ = {
+  on: new URLSearchParams(location.search).get('auto') !== '0',
+  basePR: Math.min(devicePixelRatio, Q.pr), scale: 1, minScale: IS_TOUCH ? 0.6 : 0.55,
+  iv: [], cpu: [], last: 0, t0: 0, lastChange: 0, slowT: 0, fastT: 0, step: 0, shadowSkip: false, frame: 0, notified: false,
+};
+document.addEventListener('visibilitychange', () => { AQ.iv.length = AQ.cpu.length = 0; });
+function setScale(s) {
+  AQ.scale = s;
+  renderer.setPixelRatio(AQ.basePR * s);
+  renderer.setSize(innerWidth, innerHeight);
+  if (post) post.composer.setPixelRatio(renderer.getPixelRatio());
+}
+const median = (a) => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
+// sırayla uygulanan düşürme adımları; her biri bir şey yaptıysa true döner
+const STEPS = [
+  () => { if (!Q.shadows || AQ.shadowSkip) return false; AQ.shadowSkip = true; renderer.shadowMap.autoUpdate = false; return 'gölge güncellemesi yarıya'; },
+  () => { if (!post || (post.noBloom && !post.smaa?.enabled)) return false; post.noBloom = true; if (post.smaa) post.smaa.enabled = false; return 'parlama/kenar yumuşatma kapalı'; },
+  () => { if (!post?.ao?.enabled) return false; post.ao.enabled = false; return 'ortam gölgesi kapalı'; },
+  () => { if (Q.viewR < 700) return false; Q.viewR *= 0.75; Q.detailR = Math.max(120, Q.detailR * 0.75); Q.treeR *= 0.7; Q.fog *= 1.3; Q.cars = Math.ceil(Q.cars * 0.7); Q.peds = Math.ceil(Q.peds * 0.7); Q.parked = Math.ceil(Q.parked * 0.7); return 'görüş mesafesi ve trafik azaltıldı'; },
+  () => { if (!sky.sun.castShadow) return false; sky.sun.castShadow = false; renderer.shadowMap.autoUpdate = true; AQ.shadowSkip = false; return 'gölgeler kapalı'; },
+  () => { if (Q.viewR < 500) return false; Q.viewR *= 0.75; Q.treeR *= 0.7; Q.fog *= 1.3; Q.cars = Math.ceil(Q.cars * 0.7); Q.peds = Math.ceil(Q.peds * 0.7); return 'görüş mesafesi azaltıldı'; },
+];
+function degrade() {
+  while (AQ.step < STEPS.length) {
+    const what = STEPS[AQ.step++]();
+    if (what) {
+      if (!AQ.notified) { AQ.notified = true; toast('Akıcılık için grafik ayarları\notomatik düşürülüyor', 2.6); }
+      console.info('[kalite] ' + what);
+      // ilk kez ve kullanıcı açıkça seçmediyse sonraki açılış için bir alt seviye öner
+      if (AQ.step >= 4 && !userChoseQ) try { const order = ['low', 'medium', 'high', 'ultra']; localStorage.setItem('geciorenAutoQ', order[Math.max(0, order.indexOf(qName) - 1)]); } catch (e) {}
+      return true;
+    }
+  }
+  return false;
+}
+function adapt(interval, cpuMs) {
+  if (!AQ.on || !started || !bmw.hidden || document.hidden) return;
+  if (interval > 1500) return; // sekme arka plandaydı
+  AQ.iv.push(interval); AQ.cpu.push(cpuMs); if (AQ.iv.length > 45) { AQ.iv.shift(); AQ.cpu.shift(); }
+  const t = performance.now();
+  if (t - AQ.last < 500 || AQ.iv.length < Math.min(30, 3000 / median(AQ.iv)) || t - AQ.t0 < 4000) return;
+  AQ.last = t;
+  const iv = median(AQ.iv), cpu = median(AQ.cpu);
+  const slow = iv > 1000 / 48, fast = iv < 1000 / 57;
+  AQ.slowT = slow ? AQ.slowT + 0.5 : 0; AQ.fastT = fast ? AQ.fastT + 0.5 : 0;
+  if (slow && t - AQ.lastChange > 1200) {
+    const cpuBound = cpu > iv * 0.75;
+    if (!cpuBound && AQ.scale > AQ.minScale + 0.01) { setScale(Math.max(AQ.minScale, AQ.scale * 0.88)); AQ.lastChange = t; }
+    else if (AQ.slowT >= 2.5) { degrade(); AQ.lastChange = t; AQ.slowT = 0; AQ.iv.length = AQ.cpu.length = 0; }
+  } else if (AQ.fastT >= 3 && AQ.scale < 1 && t - AQ.lastChange > 3000) { setScale(Math.min(1, AQ.scale * 1.06)); AQ.lastChange = t; AQ.fastT = 0; }
+}
+
 // ---------------------------------------------------------------- döngü
 const clock = new THREE.Timer();
+const miniLast = { x: 0, z: 0, yaw: 0 };
 let started = false, hudT = 0, miniT = 0, fpsN = 0, fpsT = 0, spawnT = 0, frameMs = 16;
+let lastTs = 0;
 function frame(ts) {
   requestAnimationFrame(frame);
+  const fs = performance.now(), interval = lastTs ? ts - lastTs : 16; lastTs = ts;
   clock.update(ts); const dt = Math.min(0.05, clock.getDelta()); now += dt;
   if (started) {
     if (player.vehicle) updateCar(dt); else updateFoot(dt);
@@ -678,7 +763,7 @@ function frame(ts) {
         if (!v.parked && d > 400) { v.remove(); continue; }
         if (Math.abs(v.speed) > 0.05 || v.vx || v.vz) { v.vx = (v.vx || 0) * 0.96; v.vz = (v.vz || 0) * 0.96; v.speed *= 0.96; v.x += v.vx * dt; v.z += v.vz * dt; collide(v); v.place(dt); }
       }
-      v.wheelGroup.visible = d < 90;
+      v.lod(v.player ? 0 : d, sky.night);
     }
     spawnT -= dt;
     if (spawnT <= 0) {
@@ -717,29 +802,42 @@ function frame(ts) {
       missionUI();
     }
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
-    miniT -= dt; if (miniT <= 0) { miniT = 1 / 20; drawMinimap(); }
+    // mini harita: hareket ederken 15 Hz, dururken 5 Hz (araç noktaları yine de güncellenir)
+    miniT -= dt;
+    if (miniT <= 0) {
+      const moved = Math.abs(player.x - miniLast.x) + Math.abs(player.z - miniLast.z) > 0.2 || Math.abs(camYaw - miniLast.yaw) > 0.005;
+      miniT = moved ? 1 / 15 : 1 / 5; miniLast.x = player.x; miniLast.z = player.z; miniLast.yaw = camYaw; drawMinimap();
+    }
     if (amb) amb.gain.value = 0.035 + (1 - sky.night) * 0.03;
   }
-  stream(player.x, player.z, started ? (frameMs > 25 ? 3 : 7) : 10);
+  stream(player.x, player.z, started ? (frameMs > 25 ? 3 : 6) : 24);
   updateCamera(dt);
   const env = sky.update(gameMin, camera, player, dt, weather);
   buildings.night.value = env.night; props.setNight(env.night); traffic.night = env.night;
   headMat.emissiveIntensity = 0.2 + env.night * 4 + (headlights ? 3 : 0);
   terrain.shared.uWet.value = clamp((weather - 0.6) * 2.5, 0, 0.8);
+  if (AQ.shadowSkip) renderer.shadowMap.needsUpdate = (AQ.frame & 1) === 0;
+  AQ.frame++;
   if (post) { post.grade.uniforms.uSpeed.value = player.vehicle ? clamp((Math.abs(player.vehicle.speed) - 18) / 25, 0, 1) : 0; post.render(dt, env); }
   else renderer.render(scene, camera);
-  fpsN++; const pn = performance.now(); if (!fpsT) fpsT = pn; if (pn - fpsT > 1000) { frameMs = (pn - fpsT) / fpsN; $('fps').textContent = `${Math.round(fpsN * 1000 / (pn - fpsT))} FPS · ${qName}`; fpsN = 0; fpsT = pn; }
+  fpsN++; const pn = performance.now(); if (!fpsT) fpsT = pn; if (pn - fpsT > 1000) { frameMs = (pn - fpsT) / fpsN; $('fps').textContent = `${Math.round(fpsN * 1000 / (pn - fpsT))} FPS · ${qName}${AQ.scale < 0.99 ? ' · çözünürlük %' + Math.round(AQ.scale * 100) : ''}${AQ.step ? ' · oto ' + AQ.step : ''}`; fpsN = 0; fpsT = pn; }
+  adapt(interval, performance.now() - fs);
 }
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); post?.setSize(innerWidth, innerHeight); if (!bmw.hidden) drawBig(); });
+// başka ekrana taşınınca piksel oranı değişebilir
+matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change', () => { AQ.basePR = Math.min(devicePixelRatio, Q.pr); setScale(AQ.scale); });
 
 progress(1, 'Hazır! Keçiören seni bekliyor.');
 camYaw = player.heading;
 const sb = $('startbtn'); sb.hidden = false;
+// başlangıç ekranındayken sahnedeki malzemeleri arka planda derle (ilk görüşte takılmasın)
+(async () => { for (let i = 0; i < 6 && !started; i++) { try { await renderer.compileAsync(scene, camera); } catch (e) {} await new Promise((r) => setTimeout(r, 1500)); } })();
 sb.onclick = () => {
-  $('loading').remove(); $('hud').hidden = false; started = true; audio();
+  $('loading').remove(); $('hud').hidden = false; started = true; audio(); AQ.t0 = performance.now();
   if (!IS_TOUCH) canvas.requestPointerLock?.()?.catch?.(() => {});
   setTimeout(newMission, 2500);
   toast('GEÇİÖREN\'E HOŞ GELDİN', 2.5);
+  if (SOFT_GPU) setTimeout(() => toast('Donanım hızlandırma kapalı:\noyun yavaş çalışabilir', 4), 3200);
 };
-window.__game = { world, player, traffic, peds, camera, scene, renderer, chunks, terrain, buildings, props, sky, post, THREE, toggleVehicle, setYaw: (y, p) => { camYaw = y; camPitch = p; lastLook = now + 1e6; }, setDist: (d) => { camDist = d; }, setTime: (m) => { gameMin = m; sky.lastEnv = -1e9; }, start: () => sb.onclick(), get started() { return started; }, jobs: () => jobs.length, stream };
+window.__game = { world, player, traffic, peds, camera, scene, renderer, chunks, terrain, buildings, props, sky, post, THREE, toggleVehicle, setYaw: (y, p) => { camYaw = y; camPitch = p; lastLook = now + 1e6; }, setDist: (d) => { camDist = d; }, setTime: (m) => { gameMin = m; sky.lastEnv = -1e9; }, start: () => sb.onclick(), get started() { return started; }, AQ, setScale, degrade, drawMinimap, jobs: () => jobs.length + (active ? 1 : 0), stream };
 requestAnimationFrame(frame);

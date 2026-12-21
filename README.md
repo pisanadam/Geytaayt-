@@ -20,6 +20,13 @@
 - Kaporta parlaklığı olan araçlar (sedan, hatchback, SUV, minibüs, otobüs, taksi), iskeletli ve animasyonlu insanlar
 - Kalite seçenekleri: Düşük / Orta / Yüksek / Ultra
 
+## Performans
+- **Uyarlanır kalite:** kare süresi izlenir; ekran kartı yetişemezse önce çözünürlük düşer, yetmezse gölge güncellemesi, parlama/SMAA, ortam gölgesi, görüş mesafesi ve gölgeler sırayla kısılır. Bir sonraki açılış için uygun seviye hatırlanır (elle seçilen seviye korunur). Kapatmak için `?auto=0`
+- **Kasmasız akış:** bina, arazi ve donatı parçaları kare başına birkaç ms'lik dilimlerle üretilir
+- Araç/yaya ayrıntı seviyeleri (uzaktaki araçta tekerlek, far, plaka, gölge yok; uzak yayalar çizilmez)
+- Yazılımsal çizimde (donanım hızlandırma kapalı) ve dokunmatik cihazlarda otomatik olarak Düşük ile başlar
+- `?q=low|medium|high|ultra` kaliteyi zorlar, `?debug` gölgelendirici hata denetimini açar
+
 ## Oynanış
 Trafik ve yayalar, araca binme (sahibi pek sevinmez), görevler, GPS rotası, mini harita, büyük harita (tıkla → GPS hedefi), sokak adı + mahalle + rakım göstergesi, farlar, korna, dokunmatik kontroller.
 

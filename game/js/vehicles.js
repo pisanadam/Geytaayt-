@@ -21,8 +21,9 @@ export function paint(color) {
 const glassMat = new THREE.MeshPhysicalMaterial({ color: '#0e151b', metalness: 0.2, roughness: 0.03, envMapIntensity: 1.6, clearcoat: 1 });
 const trimMat = new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.6 });
 const chromeMat = new THREE.MeshStandardMaterial({ color: '#d8dde0', metalness: 1, roughness: 0.18 });
-const tireMat = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.9 });
-const rimMat = new THREE.MeshStandardMaterial({ color: '#a9adb1', metalness: 0.9, roughness: 0.3 });
+// lastik + jant tek ağ (köşe renkli): araç başına 8 yerine 4 çizim
+const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.62 });
+const TIRE_C = new THREE.Color('#141414').convertSRGBToLinear(), RIM_C = new THREE.Color('#b9bdc1').convertSRGBToLinear();
 export const headMat = new THREE.MeshStandardMaterial({ color: '#f4f4f0', emissive: '#fff3d6', emissiveIntensity: 0.2, roughness: 0.1 });
 const tailBase = new THREE.MeshStandardMaterial({ color: '#6a0a0e', emissive: '#ff1a1a', emissiveIntensity: 0.15, roughness: 0.2 });
 const plateTex = (() => {
@@ -108,9 +109,16 @@ function mergeGeos(list) {
 const wheelGeos = new Map();
 function wheelGeo(r) {
   const k = r.toFixed(2); if (wheelGeos.has(k)) return wheelGeos.get(k);
-  const tire = new THREE.CylinderGeometry(r, r, 0.24, 20); tire.rotateZ(Math.PI / 2);
-  const rim = new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.25, 10); rim.rotateZ(Math.PI / 2);
-  const o = { tire, rim }; wheelGeos.set(k, o); return o;
+  const tire = new THREE.CylinderGeometry(r, r, 0.24, 20).rotateZ(Math.PI / 2).toNonIndexed();
+  const rim = new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.25, 10).rotateZ(Math.PI / 2).toNonIndexed();
+  const pos = [], nor = [], col = [];
+  for (const [g, c] of [[tire, TIRE_C], [rim, RIM_C]]) {
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+  }
+  const w = new THREE.BufferGeometry();
+  w.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); w.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); w.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  w.computeBoundingSphere(); wheelGeos.set(k, w); return w;
 }
 
 export const CAR_COLORS = ['#f2f2f2', '#f2f2f2', '#e9e9e9', '#141518', '#1d1e22', '#7d8187', '#a9adb2', '#c3c6c9', '#6b1218', '#1c3a6e', '#2f4a3c', '#b9a27a', '#4a2a3a', '#2a5d7a', '#8a8f6a', '#b5341f'];
@@ -130,11 +138,12 @@ export class Vehicle {
     grp.add(body, glass, trim, head, tail, plate);
     if (parts.taxi) grp.add(new THREE.Mesh(parts.taxi, parts.taxiMat));
     this.wheels = [];
+    this.parts = { body, glass, trim, head, tail, plate }; this.wheelMeshes = []; this._lod = -1;
     const wg = wheelGeo(T.wr), wgrp = new THREE.Group();
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const piv = new THREE.Group(); piv.position.set(sx * (T.W / 2 - 0.12), T.wr, sz * T.wb / 2);
-      const spin = new THREE.Group(); const tire = new THREE.Mesh(wg.tire, tireMat); tire.castShadow = true; const rim = new THREE.Mesh(wg.rim, rimMat);
-      spin.add(tire, rim); piv.add(spin); wgrp.add(piv); this.wheels.push({ piv, spin, front: sz < 0 });
+      const spin = new THREE.Group(); const wm = new THREE.Mesh(wg, wheelMat); wm.castShadow = true; this.wheelMeshes.push(wm);
+      spin.add(wm); piv.add(spin); wgrp.add(piv); this.wheels.push({ piv, spin, front: sz < 0 });
     }
     grp.add(wgrp); this.wheelGroup = wgrp;
     this.mesh = grp; sys.scene.add(grp);
@@ -145,6 +154,17 @@ export class Vehicle {
     this.color = color;
   }
   fwd() { return [-Math.sin(this.heading), -Math.cos(this.heading)]; }
+  // mesafeye göre ayrıntı: uzak araçta küçük parçalar ve gölge kapanır
+  lod(d, night) {
+    const L = d < 45 ? 0 : d < 110 ? 1 : d < 220 ? 2 : 3, n = night > 0.3 ? 1 : 0, key = L * 2 + n;
+    if (key === this._lod) return; this._lod = key;
+    const p = this.parts;
+    p.body.castShadow = L <= 1; p.trim.castShadow = L === 0;
+    p.trim.visible = L <= 1; p.plate.visible = L === 0;
+    p.head.visible = p.tail.visible = L <= 1 || n === 1;
+    this.wheelGroup.visible = L <= 1;
+    for (const w of this.wheelMeshes) w.castShadow = L === 0;
+  }
   place(dt, accel = 0, lat = 0) {
     const w = this.sys.w, T = this.T, [fx, fz] = this.fwd(), rx = -fz, rz = fx, hl = T.wb / 2, hw = T.W / 2 - 0.1;
     const yRef = this.y + 1;

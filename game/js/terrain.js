@@ -22,20 +22,18 @@ export class Terrain {
 
   makeMaterial() {
     const T = this.T;
-    const base = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     const shared = {
       tAsph: { value: T.asph }, tAsphN: { value: T.asphN }, tPave: { value: T.pave }, tPaveN: { value: T.paveN },
       tGrass: { value: T.grass }, tGrassN: { value: T.grassN }, tSoil: { value: T.soil }, tSoilN: { value: T.soilN },
       uWet: { value: 0 },
     };
     this.shared = shared;
-    base.onBeforeCompile = (sh, renderer) => {
+    this.patch = (sh) => {
       Object.assign(sh.uniforms, shared);
-      sh.uniforms.tMask = base.userData.maskU || { value: null };
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vTW; varying vec2 vMUv;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTW = (modelMatrix * vec4(position,1.)).xz; vMUv = uv;');
-      sh.fragmentShader = sh.fragmentShader
+      sh.fragmentShader = (this.Q.lq ? '#define TLQ\n' : '') + sh.fragmentShader
         .replace('#include <common>', `#include <common>
 uniform sampler2D tMask, tAsph, tAsphN, tPave, tPaveN, tGrass, tGrassN, tSoil, tSoilN; uniform float uWet;
 varying vec2 vTW; varying vec2 vMUv;
@@ -51,8 +49,13 @@ float macro = tn(vTW / 41.) * .6 + tn(vTW / 9.) * .4;
 vec2 uA = vTW / 4.5, uP = vTW / 2.6, uG = vTW / 3.2, uS = vTW / 8.;
 vec3 cA = texture2D(tAsph, uA).rgb * (.78 + macro * .35);
 vec3 cP = texture2D(tPave, uP).rgb * (.85 + macro * .2);
+#ifdef TLQ
+vec3 cG = texture2D(tGrass, uG * .6).rgb * (.75 + macro * .45);
+vec3 cS = texture2D(tSoil, uS * .6).rgb * (.8 + macro * .35);
+#else
 vec3 cG = mix(texture2D(tGrass, uG).rgb, texture2D(tGrass, uG * .31 + .17).rgb, .5) * (.75 + macro * .45);
 vec3 cS = mix(texture2D(tSoil, uS).rgb, texture2D(tSoil, uS * .27 + .5).rgb, .5) * (.8 + macro * .35);
+#endif
 // yükseklik tabanlı keskin geçiş + büyük ölçekli lekeler
 vec4 W4 = vec4(wa, wp, wg * (.55 + macro * .9), ws * (1.45 - macro * .9));
 vec4 H4 = vec4(dot(cA, vec3(.33)), dot(cP, vec3(.33)), dot(cG, vec3(.6)), dot(cS, vec3(.33)));
@@ -67,21 +70,25 @@ diffuseColor.rgb = (cA * wa + cP * wp + cG * wg + cS * ws + vec3(.78, .77, .72) 
 diffuseColor.rgb *= mix(1., .55, uWet * (wa + wp) / sum);
 tRough = (.86 * wa + .78 * wp + .95 * wg + .98 * ws + .55 * paint) / sum;
 tRough = mix(tRough, .18, uWet * (wa + wp + paint) / sum);
+#ifdef TLQ
+tNrm = vec3(0., 0., 1.);
+#else
 tNrm = (texture2D(tAsphN, uA).xyz * wa + texture2D(tPaveN, uP).xyz * wp + texture2D(tGrassN, uG).xyz * wg + texture2D(tSoilN, uS).xyz * ws + vec3(.5,.5,1.) * paint) / sum * 2. - 1.;
+#endif
 `)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')
         .replace('#include <normal_fragment_maps>', `
 { vec3 Tv = normalize((viewMatrix * vec4(1.,0.,0.,0.)).xyz); vec3 Bv = normalize((viewMatrix * vec4(0.,0.,1.,0.)).xyz);
   normal = normalize(Tv * tNrm.x * .9 + Bv * tNrm.y * .9 + normal * max(tNrm.z, .2)); }`);
     };
-    base.customProgramCacheKey = () => 'terrain-splat';
-    this.baseMat = base;
   }
+  // her parça kendi maskesiyle yeni malzeme alır (clone() userData'yı JSON'a çevirip dokuları serileştiriyordu)
   matFor(maskTex) {
-    const m = this.baseMat.clone();
-    m.userData.maskU = { value: maskTex };
-    m.onBeforeCompile = (sh, r) => { this.baseMat.userData.maskU = m.userData.maskU; this.baseMat.onBeforeCompile(sh, r); sh.uniforms.tMask = m.userData.maskU; };
-    m.customProgramCacheKey = this.baseMat.customProgramCacheKey;
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+    const maskU = { value: maskTex };
+    m.onBeforeCompile = (sh) => { this.patch(sh); sh.uniforms.tMask = maskU; };
+    m.customProgramCacheKey = () => 'terrain-splat';
+    m.maskU = maskU;
     return m;
   }
 
@@ -131,7 +138,8 @@ tNrm = (texture2D(tAsphN, uA).xyz * wa + texture2D(tPaveN, uP).xyz * wp + textur
   }
 
   // ---------- chunk ----------
-  build(cx, cz, maskRes) {
+  build(cx, cz, maskRes) { const it = this.buildIter(cx, cz, maskRes, { until: Infinity }); let r; while (!(r = it.next()).done); return r.value; }
+  *buildIter(cx, cz, maskRes, ctl) {
     const w = this.w, N = this.N, step = CHUNK / N, x0 = w.X0 + cx * CHUNK, z0 = w.Z0 + cz * CHUNK;
     const W = N + 3, hb = new Float32Array(W * W); // kenarlı (normal için)
     const water = (w.agrid.get(w.ckey(cx, cz)) || []).filter((a) => a.k === 'water');
@@ -140,6 +148,7 @@ tNrm = (texture2D(tAsphN, uA).xyz * wa + texture2D(tPaveN, uP).xyz * wp + textur
       let h = w.hFlat(x, z);
       for (const a of water) if (x > a.bb[0] && x < a.bb[2] && z > a.bb[1] && z < a.bb[3] && pip(x, z, a.p)) h = Math.min(h, a.level - 1.2);
       hb[j * W + i] = h;
+      if (i === W - 1 && performance.now() > ctl.until) yield;
     }
     const V = (N + 1) * (N + 1), pos = new Float32Array(V * 3), nor = new Float32Array(V * 3), uv = new Float32Array(V * 2), hh = new Float32Array(V);
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
@@ -161,6 +170,7 @@ tNrm = (texture2D(tAsphN, uA).xyz * wa + texture2D(tPaveN, uP).xyz * wp + textur
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingSphere();
+    if (performance.now() > ctl.until) yield;
     const mask = this.drawMask(cx, cz, maskRes);
     const mesh = new THREE.Mesh(geo, this.matFor(mask));
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
@@ -180,7 +190,7 @@ tNrm = (texture2D(tAsphN, uA).xyz * wa + texture2D(tPaveN, uP).xyz * wp + textur
   upgradeMask(ch, cx, cz, res) {
     if (ch.maskRes === res) return;
     const m = this.drawMask(cx, cz, res);
-    ch.mesh.material.userData.maskU.value = m; ch.mask.dispose(); ch.mask = m; ch.maskRes = res;
+    ch.mesh.material.maskU.value = m; ch.mask.dispose(); ch.mask = m; ch.maskRes = res;
   }
   dispose(ch, cx, cz) {
     this.scene.remove(ch.mesh); ch.mesh.geometry.dispose(); ch.mesh.material.dispose(); ch.mask.dispose();

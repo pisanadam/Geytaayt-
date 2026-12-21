@@ -87,7 +87,8 @@ export function makePerson(opt = {}) {
   const skel = new THREE.Skeleton(BONES.map((n) => bones[n]));
   const mesh = new THREE.SkinnedMesh(g, personMat);
   mesh.add(bones.hips); mesh.bind(skel);
-  mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  // sabit sınır küresi: görüş dışındaki yayalar (gölge geçişi dahil) çizilmez
+  mesh.castShadow = true; mesh.receiveShadow = true; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 * s, 0), 1.3 * s);
   const grp = new THREE.Group(); grp.add(mesh);
   grp.userData = { bones, s, female, phase: Math.random() * 6 };
   return grp;
@@ -199,8 +200,11 @@ export class Pedestrians {
       const ox = pd.x, oz = pd.z;
       this.place(pd);
       if (w.insideBuilding(pd.x, pd.z)) { pd.side *= 0.7; }
+      // uzaktakiler gizli (iskelet güncellemesi ve animasyon atlanır), gölgeyi yalnız yakındakiler düşürür
+      const dist = Math.hypot(pd.x - px, pd.z - pz), vis = dist < 160;
+      pd.p.visible = vis; pd.p.children[0].castShadow = dist < 70;
       const v = Math.hypot(pd.x - ox, pd.z - oz) / Math.max(dt, 1e-4);
-      animate(pd.p, dt, Math.min(v, 4));
+      if (vis) animate(pd.p, dt, Math.min(v, 4));
       pd.p.position.set(pd.x, pd.y, pd.z);
       pd.p.rotation.y += angDiff(pd.p.rotation.y, pd.heading) * Math.min(1, dt * 8);
       if (Math.hypot(pd.x - px, pd.z - pz) > 260) { disposePerson(pd.p); this.list.splice(k, 1); }

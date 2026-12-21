@@ -37,10 +37,12 @@ export function makePost(renderer, scene, camera, Q) {
   composer.addPass(new RenderPass(scene, camera));
   let ao = null;
   if (Q.ao) {
-    ao = new GTAOPass(scene, camera, size.x, size.y);
+    // AO yarım çözünürlükte (normal geçişi + AO + gürültü temizleme 4 kat daha az piksel); harmanlama tam çözünürlükte
+    ao = new GTAOPass(scene, camera, Math.ceil(size.x / 2), Math.ceil(size.y / 2));
+    const aoSize = ao.setSize.bind(ao); ao.setSize = (w, h) => aoSize(Math.ceil(w / 2), Math.ceil(h / 2));
     ao.output = GTAOPass.OUTPUT.Default;
     ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 2.5, scale: 1.2, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 8 });
     ao.blendIntensity = 0.9;
     composer.addPass(ao);
   }
@@ -49,12 +51,15 @@ export function makePost(renderer, scene, camera, Q) {
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
   composer.addPass(new OutputPass());
-  if (Q.smaa) composer.addPass(new SMAAPass());
+  const smaa = Q.smaa ? new SMAAPass() : null;
+  if (smaa) composer.addPass(smaa);
   return {
-    composer, bloom, grade, ao,
+    composer, bloom, grade, ao, smaa, noBloom: false,
     setSize(w, h) { composer.setSize(w, h); },
     render(dt, env) {
       grade.uniforms.uTime.value += dt;
+      // gündüz parlama neredeyse görünmez: geçişi atla (ultra hariç)
+      bloom.enabled = !this.noBloom && (Q.ao && Q.pr >= 2 ? true : env.night > 0.06);
       bloom.strength = 0.08 + env.night * 0.32;
       bloom.threshold = 2.2 - env.night * 1.2;
       grade.uniforms.uTint.value.set(1.02 + env.warm * 0.04, 1.0, 0.97 - env.warm * 0.04 + env.night * 0.06);

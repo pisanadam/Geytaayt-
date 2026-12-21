@@ -1,6 +1,6 @@
 // Binalar: cephe atlası gölgelendiricisi, kiremit/düz çatılar, balkonlar, çatı eşyaları, dükkan tabelaları, cami kubbe/minare.
 import * as THREE from 'three';
-import { hash, pip, closestOnSeg } from './world.js';
+import { hash, pip, closestOnSeg, FBuf, fastBounds } from './world.js';
 import { FACADE, textCanvas, canvasTex } from './textures.js';
 
 const TINT = {
@@ -15,14 +15,19 @@ const STYLE_OF = (b) => b.k === 'r' ? [0, 1, 2][Math.floor(hash(b.id * 13) * 3)]
 
 // --------- geometri biriktirici ---------
 class Acc {
-  constructor(attrs) { this.a = {}; for (const [k, n] of Object.entries(attrs)) this.a[k] = { n, d: [] }; }
-  push(k, ...v) { const a = this.a[k]; if (!a) return; const d = a.d; for (const x of v) d.push(x); }
-  get count() { return this.a.position.d.length / 3; }
+  constructor(attrs) { this.a = {}; this.n = {}; for (const [k, n] of Object.entries(attrs)) { this.a[k] = new FBuf(n * 1024); this.n[k] = n; } }
+  push(k) {
+    const B = this.a[k]; if (!B) return;
+    const m = arguments.length - 1; B.need(m);
+    const d = B.d, l = B.l; for (let i = 0; i < m; i++) d[l + i] = arguments[i + 1];
+    B.l = l + m;
+  }
+  get count() { return this.a.position.l / 3; }
   geo() {
     if (!this.count) return null;
     const g = new THREE.BufferGeometry();
-    for (const [k, { n, d }] of Object.entries(this.a)) g.setAttribute(k, new THREE.Float32BufferAttribute(d, n));
-    g.computeBoundingSphere(); return g;
+    for (const k in this.a) g.setAttribute(k, new THREE.BufferAttribute(this.a[k].out(), this.n[k]));
+    fastBounds(g, THREE); return g;
   }
 }
 // renkli kutu (U yatay eksen, W yatay dik eksen)
@@ -150,7 +155,9 @@ totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.82, 1.0), step(0
   }
 
   // ---------- chunk inşası ----------
-  build(list, detail) {
+  build(list, detail) { const it = this.buildIter(list, detail, { until: Infinity }); let r; while (!(r = it.next()).done); return r.value; }
+  // zaman dilimli inşa: ctl.until aşılınca durur (yield), sonraki karede devam eder
+  *buildIter(list, detail, ctl) {
     const group = new THREE.Group(); group.matrixAutoUpdate = false;
     const W = new Acc({ position: 3, normal: 3, uv: 2, tan3: 3, wdata: 4, tint: 3, floors: 1 });
     const RF = new Acc({ position: 3, normal: 3, uv: 2, color: 3 }); // düz çatı
@@ -161,9 +168,11 @@ totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.82, 1.0), step(0
     const S = new Acc({ position: 3, normal: 3, uv: 2 });            // tabelalar
     const RL = new Acc({ position: 3, normal: 3, uv: 2 });           // korkuluk (alfa dokulu)
     const extra = [];
-    for (const b of list) this.one(b, W, RF, RT, P, M, G, S, detail, extra, RL);
+    for (const b of list) { this.one(b, W, RF, RT, P, M, G, S, detail, extra, RL); if (performance.now() > ctl.until) yield; }
     const add = (acc, mat, cast = true) => { const g = acc.geo(); if (!g) return; const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); };
-    add(W, this.facadeMat); add(RF, this.flatMat); add(RT, this.tileMat); add(P, this.propMat); add(M, this.metalMat); add(G, this.glassMat, false); add(S, this.signMat, false); add(RL, this.railMat);
+    for (const [acc, mat, cast] of [[W, this.facadeMat], [RF, this.flatMat], [RT, this.tileMat], [P, this.propMat], [M, this.metalMat], [G, this.glassMat, false], [S, this.signMat, false], [RL, this.railMat]]) {
+      add(acc, mat, cast); if (performance.now() > ctl.until) yield;
+    }
     for (const e of extra) group.add(e);
     this.scene.add(group);
     return group;

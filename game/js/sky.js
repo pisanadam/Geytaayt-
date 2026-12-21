@@ -10,6 +10,7 @@ export class SkySystem {
     this.sky = new Sky(); this.sky.scale.setScalar(30000); this.sky.frustumCulled = false;
     const u = this.sky.material.uniforms;
     u.turbidity.value = 5.5; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.86;
+    u.cloudCoverage.value = 0; // Sky'ın kendi bulutları kapalı: bulutları ayrı katman çiziyor (iki kez hesaplanmasın)
     scene.add(this.sky);
     // IBL için ayrı sahne
     this.envScene = new THREE.Scene();
@@ -25,7 +26,8 @@ export class SkySystem {
     this.sun.castShadow = Q.shadows;
     if (Q.shadows) {
       this.sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap);
-      const s = Q.shadowRange; Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 1200 });
+      // ışık odaktan 500 m uzakta; odaktan 2*s ötesindeki alıcılar zaten görünür gölge alanının dışında
+      const s = Q.shadowRange; Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 600 + s * 2 });
       this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.5;
     }
     scene.add(this.sun, this.sun.target);
@@ -47,12 +49,13 @@ export class SkySystem {
   makeClouds() {
     this.cloudU = { time: { value: 0 }, sunCol: { value: new THREE.Color() }, ambCol: { value: new THREE.Color() }, cover: { value: 0.5 }, sunDir: { value: new THREE.Vector3() } };
     const m = new THREE.ShaderMaterial({
+      defines: { OCT: this.Q.shadows ? (this.Q.ao ? 6 : 5) : 4 },
       uniforms: this.cloudU, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
       vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
       fragmentShader: `uniform float time, cover; uniform vec3 sunCol, ambCol, sunDir; varying vec3 vW;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
         float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
-        float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<6;i++){ s+=a*n(p); p*=2.03; a*=.5; } return s; }
+        float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<OCT;i++){ s+=a*n(p); p*=2.03; a*=.5; } return s; }
         void main(){
           vec2 p = vW.xz / 2600. + vec2(time*.004, time*.0016);
           float d = fbm(p), d2 = fbm(p + sunDir.xz * .02);
@@ -107,6 +110,7 @@ export class SkySystem {
     this.scene.fog.color.copy(fc).convertSRGBToLinear();
     this.scene.fog.density = this.Q.fog * (1 + weather * 1.6) * (1 + this.night * 0.4);
     this.stars.material.opacity = this.night * (1 - weather) * 0.9;
+    this.stars.visible = this.stars.material.opacity > 0.01; // gündüz çizilmesin
     this.stars.position.copy(cam.position);
     this.clouds.position.set(cam.position.x, cam.position.y + 1900, cam.position.z);
     this.cloudU.time.value += dt; this.cloudU.cover.value = 0.38 + weather * 0.55;
@@ -115,7 +119,8 @@ export class SkySystem {
     this.cloudU.ambCol.value.setRGB(0.55, 0.6, 0.68).multiplyScalar(0.2 + day * 0.6).lerp(new THREE.Color(0.02, 0.025, 0.04), this.night);
     // ortam haritası
     const now = performance.now();
-    if (now - this.lastEnv > 4000 && (this.lastEnvDir.angleTo(this.sunDir) > 0.01 || this.lastEnv < 0)) {
+    // PMREM her seferinde yeni hedef ayırır: seyrek güncelle
+    if (now - this.lastEnv > 8000 && (this.lastEnvDir.angleTo(this.sunDir) > 0.03 || this.lastEnv < 0)) {
       this.lastEnv = now; this.lastEnvDir.copy(this.sunDir);
       this.envGround.material.color.setRGB(0.32, 0.29, 0.25).multiplyScalar(0.1 + day * 0.9);
       const rt = this.pmrem.fromScene(this.envScene, 0, 1, 2000);

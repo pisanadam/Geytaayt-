@@ -5,6 +5,26 @@ export const CHUNK = 250;
 const RG = 50;
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// büyüyen Float32 tampon (geometri biriktiricileri için; JS dizisi + kopya yerine)
+export class FBuf {
+  constructor(cap = 3072) { this.d = new Float32Array(cap); this.l = 0; }
+  need(m) { if (this.l + m > this.d.length) { const nd = new Float32Array(Math.max(this.d.length * 2, this.l + m)); nd.set(this.d.subarray(0, this.l)); this.d = nd; } }
+  p2(a, b) { this.need(2); const d = this.d, l = this.l; d[l] = a; d[l + 1] = b; this.l = l + 2; }
+  p3(a, b, c) { this.need(3); const d = this.d, l = this.l; d[l] = a; d[l + 1] = b; d[l + 2] = c; this.l = l + 3; }
+  // doluysa kopyalamadan görünüm ver
+  out() { return this.l > this.d.length * 0.7 ? this.d.subarray(0, this.l) : this.d.slice(0, this.l); }
+}
+// tek geçişte kutu + kutudan küre (computeBoundingSphere'in iki yavaş geçişi yerine)
+export function fastBounds(g, THREE) {
+  const a = g.attributes.position.array;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < a.length; i += 3) {
+    const x = a[i], y = a[i + 1], z = a[i + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2);
+}
 export const lerp = (a, b, t) => a + (b - a) * t;
 export function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = n + (n << 3); n = n ^ (n >>> 4); n = Math.imul(n, 0x27d4eb2d); n = n ^ (n >>> 15); return (n >>> 0) / 4294967296; }
 export function angDiff(a, b) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
@@ -22,8 +42,18 @@ export function closestOnSeg(px, pz, ax, az, bx, bz) {
   return [ax + dx * t, az + dz * t, t];
 }
 const smooth = (t) => t * t * (3 - 2 * t);
+const cr = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
 
-// hm.txt: desimetre cinsinden uint16 (little-endian) yükseklikler, base64 metin olarak
+// hmd.txt: desimetre cinsinden yükseklikler; satır içi fark kodlu baytlar, base64 metin olarak (bkz. tools/build_world.py)
+function decodeHM(buf, W, H) {
+  const b = new Uint8Array(buf), out = new Uint16Array(W * H);
+  for (let j = 0, k = 0, p = 0; j < H; j++) for (let i = 0; i < W; i++, k++) {
+    const c = b[p++];
+    if (c) out[k] = (i > 0 ? out[k - 1] : j > 0 ? out[k - W] : 0) + c - 128;
+    else { out[k] = b[p] | (b[p + 1] << 8); p += 2; }
+  }
+  return out;
+}
 function fromB64(t) {
   t = t.trim();
   if (Uint8Array.fromBase64) return Uint8Array.fromBase64(t).buffer;
@@ -44,18 +74,18 @@ async function fetchProgress(url, onBytes) {
 export class World {
   static async load(base, progress) {
     const w = new World();
-    let got = 0; const total = 8e6;
+    let got = 0; const total = 5.7e6;
     const onB = (k) => { let last = 0; return (n) => { got += n - last; last = n; progress(Math.min(0.5, got / total * 0.5), `Harita indiriliyor… ${(got / 1e6).toFixed(1)} MB`); }; };
     const [meta, hmBuf, roads, areas] = await Promise.all([
       fetchProgress(base + 'meta.json', onB()).then((r) => r.json()),
-      fetchProgress(base + 'hm.txt', onB()).then((r) => r.text()).then(fromB64),
+      fetchProgress(base + 'hmd.txt', onB()).then((r) => r.text()).then(fromB64),
       fetchProgress(base + 'roads.json', onB()).then((r) => r.json()),
       fetchProgress(base + 'areas.json', onB()).then((r) => r.json()),
     ]);
     w.base = base; w.meta = meta;
     const hm = meta.hm; w.GW = hm.w; w.GH = hm.h; w.X0 = hm.x0; w.Z0 = hm.z0; w.STEP = hm.step; w.HMIN = hm.min;
     w.X1 = w.X0 + (w.GW - 1) * w.STEP; w.Z1 = w.Z0 + (w.GH - 1) * w.STEP;
-    const u16 = new Uint16Array(hmBuf); w.hm = new Float32Array(u16.length); for (let i = 0; i < u16.length; i++) w.hm[i] = u16[i] / 10;
+    const u16 = decodeHM(hmBuf, w.GW, w.GH); w.hm = new Float32Array(u16.length); for (let i = 0; i < u16.length; i++) w.hm[i] = u16[i] / 10;
     w.roads = roads.roads; w.water = roads.water; w.areas = areas.areas; w.treesOSM = areas.trees;
     w.pois = meta.pois; w.boundary = meta.boundary;
     w.CW = Math.ceil((w.X1 - w.X0) / CHUNK); w.CH = Math.ceil((w.Z1 - w.Z0) / CHUNK);
@@ -137,22 +167,29 @@ export class World {
   hs(x, z) {
     const fi = clamp((x - this.X0) / this.STEP, 1, this.GW - 3.001), fj = clamp((z - this.Z0) / this.STEP, 1, this.GH - 3.001);
     const i = fi | 0, j = fj | 0, fx = fi - i, fy = fj - j, h = this.hm, W = this.GW;
-    const cr = (p0, p1, p2, p3, t) => p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
-    const row = (jj) => { const k = jj * W + i; return cr(h[k - 1], h[k], h[k + 1], h[k + 2], fx); };
-    return cr(row(j - 1), row(j), row(j + 1), row(j + 2), fy);
+    let k = (j - 1) * W + i;
+    const r0 = cr(h[k - 1], h[k], h[k + 1], h[k + 2], fx); k += W;
+    const r1 = cr(h[k - 1], h[k], h[k + 1], h[k + 2], fx); k += W;
+    const r2 = cr(h[k - 1], h[k], h[k + 1], h[k + 2], fx); k += W;
+    const r3 = cr(h[k - 1], h[k], h[k + 1], h[k + 2], fx);
+    return cr(r0, r1, r2, r3, fy);
   }
   roadsNear(x, z) { return this.rgrid.get(Math.floor((z - this.Z0) / RG) * 4096 + Math.floor((x - this.X0) / RG)); }
   // yolları düzleştirilmiş zemin (terrain vertex'leri için)
   hFlat(x, z) {
     const base = this.hs(x, z);
     const list = this.roadsNear(x, z); if (!list) return base;
-    let best = 1e9, bh = 0;
+    let best = 1e9, bqx = 0, bqz = 0;
     for (let k = 0; k < list.length; k += 2) {
       const r = list[k], i = list[k + 1]; if (!r.flat) continue;
-      const p = r.p, [qx, qz] = closestOnSeg(x, z, p[i], p[i + 1], p[i + 2], p[i + 3]);
-      const d = Math.hypot(qx - x, qz - z) - (r.w / 2 + 2.6);
-      if (d < best) { best = d; bh = this.hs(qx, qz); }
+      const p = r.p, ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz;
+      let t = l2 > 0 ? ((x - ax) * dx + (z - az) * dz) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const qx = ax + dx * t, qz = az + dz * t;
+      const d = Math.sqrt((qx - x) * (qx - x) + (qz - z) * (qz - z)) - (r.w / 2 + 2.6);
+      if (d < best) { best = d; bqx = qx; bqz = qz; }
     }
+    if (best >= 7) return base;
+    const bh = this.hs(bqx, bqz);
     if (best <= 0) return bh;
     if (best < 7) return lerp(bh, base, smooth(best / 7));
     return base;
