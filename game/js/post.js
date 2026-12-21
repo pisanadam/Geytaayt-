@@ -34,7 +34,7 @@ export function makePost(renderer, scene, camera, Q) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: Q.msaa ? 4 : 0 });
   const composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
+  const rp = new RenderPass(scene, camera); composer.addPass(rp);
   let ao = null;
   if (Q.ao) {
     // AO yarım çözünürlükte (normal geçişi + AO + gürültü temizleme 4 kat daha az piksel); harmanlama tam çözünürlükte
@@ -54,7 +54,9 @@ export function makePost(renderer, scene, camera, Q) {
   const smaa = Q.smaa ? new SMAAPass() : null;
   if (smaa) composer.addPass(smaa);
   return {
-    composer, bloom, grade, ao, smaa, noBloom: false,
+    composer, bloom, grade, ao, smaa, noBloom: false, noAO: false,
+    // yer altı ayrı sahne: ortam gölgesi yalnız şehirde
+    use(s) { rp.scene = s; if (ao) ao.enabled = s === scene && !this.noAO; },
     setSize(w, h) { composer.setSize(w, h); },
     render(dt, env) {
       grade.uniforms.uTime.value += dt;

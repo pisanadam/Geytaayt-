@@ -37,6 +37,8 @@ export class SkySystem {
     this.sunDir = new THREE.Vector3();
     this.lastEnv = -1e9; this.lastEnvDir = new THREE.Vector3();
     this.night = 0;
+    // ışık dengesi: gökyüzü (ortam) ışığı fazla olursa her yer mavileşir, güneş ve gölgeler kaybolur
+    this.K = { env: 0.13, hemi: 1.1, sun: 3.9, exp: 1 };
     this.makeStars(); this.makeClouds(); this.makeNightDome();
   }
 
@@ -113,15 +115,15 @@ export class SkySystem {
     if (this.sunDir.y > -0.05) {
       this.sun.position.copy(this.sunDir);
       this.sun.color.setRGB(1, 0.93 - warm * 0.35, 0.84 - warm * 0.55);
-      this.sun.intensity = sstep(-0.05, 0.12, this.sunDir.y) * (3.6 - weather * 2.4);
+      this.sun.intensity = sstep(-0.05, 0.12, this.sunDir.y) * (this.K.sun - weather * 2.4);
     } else { // ay ışığı
       this.sun.position.set(-0.4, 0.8, 0.45).normalize();
       this.sun.color.set('#a9bde6'); this.sun.intensity = 0.8;
     }
     // gölgede kalan yerler ve gece için dolgu ışığı (önceden 0.12–0.47: gölgeler ve gece fazla karanlıktı)
-    this.hemi.intensity = 0.28 + this.night * 0.95;
-    this.hemi.color.setRGB(0.74, 0.83, 1).lerp(_nightSky, this.night);
-    this.hemi.groundColor.setRGB(0.35, 0.31, 0.25).lerp(_nightGround, this.night);
+    this.hemi.intensity = this.K.hemi * (1 - this.night) + this.night * 1.23;
+    this.hemi.color.setRGB(0.86, 0.91, 1).lerp(_nightSky, this.night);
+    this.hemi.groundColor.setRGB(0.5, 0.46, 0.4).lerp(_nightGround, this.night);
     // gölge kamerası odak etrafında, texel'e kilitli
     const sp = this.sun.position.clone().normalize();
     const S = this.Q.shadowRange || 100, texel = (S * 2) / (this.Q.shadowMap || 2048);
@@ -153,9 +155,9 @@ export class SkySystem {
       const rt = this.pmrem.fromScene(this.envScene, 0, 1, 2000);
       this.scene.environment = rt.texture;
       if (this.envRT) this.envRT.dispose(); this.envRT = rt;
-      this.scene.environmentIntensity = 0.1 + day * 0.3 + this.night * 1.2;
+      this.scene.environmentIntensity = (1 - this.night) * this.K.env * (0.35 + day * 0.65) + this.night * 1.3;
     }
-    this.r.toneMappingExposure = 0.84 + this.night * 0.46;
+    this.r.toneMappingExposure = this.K.exp * (1 - this.night) + this.night * 1.3;
     return { night: this.night, day, warm };
   }
 }

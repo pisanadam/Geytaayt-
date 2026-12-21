@@ -7,7 +7,7 @@ const HAIR = ['#1c1410', '#2a1f18', '#3b2b1d', '#5a4030', '#8a8a8a', '#b9b9b9', 
 const TOPS = ['#2b3a55', '#3d3d3d', '#6b2a2a', '#4a5a3a', '#7a6a50', '#1f1f22', '#5a6e8a', '#8a3d2a', '#d8d4cc', '#3a4a5a', '#6a4a6a', '#9a8a6a', '#b7b2a6'];
 const BOTTOMS = ['#22283a', '#2a2a2c', '#3a3530', '#1f2a44', '#4a4a4a', '#5a4a3a', '#30363d'];
 const SCARF = ['#7a2a3a', '#2a3a5a', '#6a5a4a', '#3a5a4a', '#8a7a9a', '#c9b48a', '#4a3a5a', '#b06a5a'];
-const lin = (h) => new THREE.Color(h).convertSRGBToLinear();
+const lin = (h) => new THREE.Color(h);
 const pick = (a, r) => a[Math.floor(r * a.length)];
 
 // kemik sırası
@@ -106,7 +106,16 @@ export function makePerson(opt = {}) {
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 * s, 0), 1.3 * s);
   const grp = new THREE.Group(); grp.add(mesh);
   grp.userData = { bones, s, female, phase: Math.random() * 6 };
+  if (opt.blob ?? PCFG.blob) { const b = new THREE.Mesh(blobGeo, blobMat()); b.position.y = 0.035; b.renderOrder = 1; grp.add(b); }
   return grp;
+}
+// gerçek gölge kapalıyken (düşük ayar, metro) ayak altı lekesi: karakter havada durmasın
+export const PCFG = { blob: false };
+const blobGeo = new THREE.PlaneGeometry(1.05, 0.95).rotateX(-Math.PI / 2); let _blob = null;
+export function blobMat() {
+  if (_blob) return _blob; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+  r.addColorStop(0, 'rgba(0,0,0,.62)'); r.addColorStop(0.55, 'rgba(0,0,0,.34)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return _blob = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 }
 export function disposePerson(p) { p.removeFromParent(); const m = p.children[0]; m.geometry.dispose(); m.skeleton.dispose(); }
 const personMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });

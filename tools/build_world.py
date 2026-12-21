@@ -269,6 +269,17 @@ def add_building(pts, tg, oid):
     if not in_area(cx, cz): return
     bt = tg.get('building', 'yes')
     if bt in ('construction', 'ruins', 'no', 'roof') and A < 30: return
+    # yer altı yapıları (metro istasyonu vb.) yüzeye bina olarak kurulmasın: caddeleri kapatıyordu
+    try: layer = int(float(tg.get('layer', '0').split(';')[0]))
+    except ValueError: layer = 0
+    if tg.get('location') == 'underground' or (layer < 0 and bt in ('train_station', 'transportation', 'ruins')): return
+    if bt == 'roof':  # duvarsız saçak: akaryakıt, pazar yeri, giriş saçağı
+        if a < 0: pts = pts[::-1]
+        ys = [H(*p) for p in pts] + [H(cx, cz)]
+        try: hh = float(re.findall(r'[\d.]+', tg['height'])[0])
+        except (KeyError, IndexError): hh = 4.4 if A < 900 else 6.2
+        buildings.append({'p': q(pts), 'h': R1(hh + max(ys) - min(ys) + 0.6), 'b': R1(min(ys) - 0.6), 'lv': 1, 'k': 'o'})
+        return
     lv = None; h = None
     try:
         if tg.get('building:levels'): lv = float(re.findall(r'[\d.]+', tg['building:levels'])[0])
@@ -370,28 +381,31 @@ def add_area(pts, kind, nm):
     a = {'k': kind, 'p': q(pts)}
     if nm: a['n'] = nm
     areas.append(a)
+def rings_of(mem):
+    """İlişkinin dış yollarını kapalı halkalara birleştirir."""
+    segs = [list(ways[ref][0]) for t, ref, role in mem if t == 'way' and role in ('outer', '') and ref in ways]
+    rings = []
+    while segs:
+        cur = segs.pop(0)
+        changed = True
+        while cur[0] != cur[-1] and changed:
+            changed = False
+            for i, sg in enumerate(segs):
+                if sg[0] == cur[-1]: cur = cur + sg[1:]
+                elif sg[-1] == cur[-1]: cur = cur + sg[::-1][1:]
+                elif sg[-1] == cur[0]: cur = sg[:-1] + cur
+                elif sg[0] == cur[0]: cur = sg[::-1][:-1] + cur
+                else: continue
+                segs.pop(i); changed = True; break
+        if cur[0] == cur[-1]: rings.append(cur)
+    return rings
 for wid, (refs, tg) in ways.items():
     kd = kind_of(tg)
     if kd and refs and refs[0] == refs[-1] and 'building' not in tg: add_area(coords(refs), kd, tg.get('name'))
 for rid, (mem, tg) in rels.items():
     kd = kind_of(tg)
     if kd and tg.get('type') == 'multipolygon':
-        # dış halkaları birleştir
-        segs = [ways[ref][0] for t, ref, role in mem if t == 'way' and role in ('outer', '') and ref in ways]
-        rings = []
-        while segs:
-            cur = list(segs.pop(0))
-            changed = True
-            while cur[0] != cur[-1] and changed:
-                changed = False
-                for i, s in enumerate(segs):
-                    if s[0] == cur[-1]: cur += s[1:]
-                    elif s[-1] == cur[-1]: cur += s[::-1][1:]
-                    elif s[-1] == cur[0]: cur = s[:-1] + cur
-                    elif s[0] == cur[0]: cur = s[::-1][:-1] + cur
-                    else: continue
-                    segs.pop(i); changed = True; break
-            if cur[0] == cur[-1]: rings.append(cur)
+        rings = rings_of(mem)
         for r in rings: add_area(coords(r), kd, tg.get('name'))
 waterways = []
 for wid, (refs, tg) in ways.items():
@@ -411,6 +425,97 @@ for nid, tg in ntags.items():
         x, z = xy(*nodes[nid])
         if in_area(x, z): places.append({'x': R1(x), 'z': R1(z), 'n': tg['name'], 't': tg['place']})
 print('mahalle/yer', len(places))
+
+# ---------------- mahalle sınırları (OSM admin_level=8) ----------------
+def simplify(pts, tol):
+    """Douglas-Peucker"""
+    if len(pts) < 3: return pts
+    keep = [False] * len(pts); keep[0] = keep[-1] = True; st = [(0, len(pts) - 1)]
+    while st:
+        a, b = st.pop(); best, bi = 0, -1
+        for i in range(a + 1, b):
+            d = seg_dist(*pts[i], *pts[a], *pts[b]) if pts[a] != pts[b] else math.hypot(pts[i][0] - pts[a][0], pts[i][1] - pts[a][1])
+            if d > best: best, bi = d, i
+        if best > tol: keep[bi] = True; st += [(a, bi), (bi, b)]
+    return [p for p, k in zip(pts, keep) if k]
+def centroid(p):
+    A = cx = cz = 0.0
+    for i in range(len(p)):
+        c = p[i - 1][0] * p[i][1] - p[i][0] * p[i - 1][1]; A += c; cx += (p[i - 1][0] + p[i][0]) * c; cz += (p[i - 1][1] + p[i][1]) * c
+    return cx / (3 * A), cz / (3 * A)
+hoods = []
+for rid, (mem, tg) in rels.items():
+    if tg.get('admin_level') != '8' or tg.get('boundary') != 'administrative' or not tg.get('name'): continue
+    rs = rings_of(mem)
+    if not rs: continue
+    ring = max((coords(r) for r in rs), key=lambda r: abs(area(r)))
+    if not any(in_area(*p) for p in ring): continue
+    ring = simplify(ring, 2.0)
+    if ring[0] == ring[-1]: ring = ring[:-1]
+    if len(ring) < 3: continue
+    cx, cz = centroid(ring)
+    # etiket noktası: merkez dışarıda kalırsa mahallenin yer düğümü
+    if not pip(cx, cz, ring):
+        nm0 = tg['name'].replace(' Mahallesi', '')
+        cand = [p for p in places if p['n'] == nm0 and pip(p['x'], p['z'], ring)]
+        if cand: cx, cz = cand[0]['x'], cand[0]['z']
+    h = {'n': tg['name'].replace(' Mahallesi', ''), 'c': [R1(cx), R1(cz)], 'p': q(ring)}
+    if pip(cx, cz, poly): h['in'] = 1   # Keçiören ilçesinde (diğerleri komşu ilçe)
+    hoods.append(h)
+hoods.sort(key=lambda h: h['n'])
+print('mahalle sınırı', len(hoods), 'ilçe içi', sum(1 for h in hoods if h.get('in')))
+
+# ---------------- metro: M4 hattının Keçiören kesimi ----------------
+def chain(name):
+    segs = [coords(refs) for refs, tg in ways.values() if tg.get('railway') == 'subway' and tg.get('name') == name]
+    cur = segs.pop(0)
+    while segs:
+        best = None
+        for i, sg in enumerate(segs):
+            for rev in (0, 1):
+                g = sg[::-1] if rev else sg
+                for end in (0, 1):
+                    d = math.dist(cur[-1], g[0]) if end else math.dist(cur[0], g[-1])
+                    if best is None or d < best[0]: best = (d, i, rev, end)
+        d, i, rev, end = best
+        if d > 5: break
+        g = segs.pop(i); g = g[::-1] if rev else g
+        cur = cur + g[1:] if end else g[:-1] + cur
+    return cur
+def on_line(line, x, z):
+    best = None; s0 = 0.0
+    for i in range(len(line) - 1):
+        (ax, az), (bx, bz) = line[i], line[i + 1]; dx, dz = bx - ax, bz - az; L = math.hypot(dx, dz)
+        t = 0 if L == 0 else max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (L * L)))
+        qx, qz = ax + dx * t, az + dz * t; d = math.hypot(qx - x, qz - z)
+        if best is None or d < best[0]: best = (d, s0 + L * t, qx, qz)
+        s0 += L
+    return best
+metro = None
+l1, l2 = chain('M4 Line 1'), chain('M4 Line 2')
+if l1 and l2:
+    mid = []
+    for x, z in l1:
+        d, _, qx, qz = on_line(l2, x, z)
+        mid.append(((x + qx) / 2, (z + qz) / 2) if d < 40 else (x, z))
+    st = []
+    for nid, tg in ntags.items():
+        if tg.get('railway') == 'station' and tg.get('name') and nid in nodes:
+            x, z = xy(*nodes[nid]); d, sp, qx, qz = on_line(mid, x, z)
+            if d < 60: st.append({'n': tg['name'], 's': sp, 'x': R1(qx), 'z': R1(qz), 'e': []})
+    for nid, tg in ntags.items():
+        if tg.get('railway') == 'subway_entrance' and nid in nodes:
+            x, z = xy(*nodes[nid]); near = min(st, key=lambda q_: math.hypot(q_['x'] - x, q_['z'] - z))
+            if math.hypot(near['x'] - x, near['z'] - z) < 300: near['e'].append([R1(x), R1(z)])
+    st.sort(key=lambda q_: q_['s'])
+    lo, hi = st[0]['s'] - 160, st[-1]['s'] + 160
+    out_, s0 = [], 0.0
+    for i, p in enumerate(mid):
+        if i: s0 += math.dist(mid[i - 1], p)
+        if lo <= s0 <= hi: out_.append(p)
+    for t in st: del t['s']
+    metro = {'line': 'M4', 'p': q(out_), 'st': st}
+    print('metro', len(out_), 'nokta', [(t['n'], len(t['e'])) for t in st])
 trees = []
 for nid, tg in ntags.items():
     if tg.get('natural') == 'tree' and nid in nodes:
@@ -437,7 +542,7 @@ meta = {
     'info': 'Veri © OpenStreetMap katkıcıları (ODbL). Yükseklik: AWS Terrain Tiles (SRTM). Mağaza adları parodidir.',
     'origin': [LAT0, LON0], 'bbox': [S, W, N, E],
     'hm': {'w': GW, 'h': GH, 'x0': R1(x_min), 'z0': R1(z_min), 'step': HS, 'min': round(hmin, 2), 'max': round(float(hm.max()), 2)},
-    'tile': T, 'tiles': tile_list, 'boundary': q(poly), 'pois': pois, 'places': places,
+    'tile': T, 'tiles': tile_list, 'boundary': q(poly), 'pois': pois, 'places': places, 'hoods': hoods, 'metro': metro,
     'counts': {'buildings': len(buildings), 'roads': len(roads), 'areas': len(areas), 'pois': len(pois)},
 }
 with open(OUT + '/meta.json', 'w', encoding='utf-8') as f:

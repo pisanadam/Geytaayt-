@@ -243,10 +243,11 @@ export class World {
   }
   async loadTile(key) {
     if (this.tileState.has(key)) return this.tileState.get(key);
-    const pr = fetch(this.base + 'b_' + key + '.json').then((r) => r.json()).then((list) => {
+    const pr = fetch(this.base + 'b_' + key + '.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then((list) => {
       for (const b of list) this.addBuilding(b);
       return true;
     });
+    pr.catch(() => this.tileState.delete(key)); // yeniden denenebilsin
     this.tileState.set(key, pr);
     return pr;
   }
@@ -264,14 +265,22 @@ export class World {
       const q = []; for (let i = p.length - 2; i >= 0; i -= 2) q.push(p[i], p[i + 1]); p = q;
       if (shops) { const s2 = new Set(); for (const e of shops) s2.add((n - 2 - e + n) % n); shops = s2; }
     }
-    const bd = { p: new Float32Array(p), minx, maxx, minz, maxz, cx, cz, base: b.b, top: b.b + b.h, h: b.h, lv: b.lv, k: b.k, n: b.n, rf: b.rf, shops, area: Math.abs(A) / 2, id: this.bcount = (this.bcount || 0) + 1 };
+    const bd = { p: new Float32Array(p), minx, maxx, minz, maxz, cx, cz, base: b.b, top: b.b + b.h, h: b.h, lv: b.lv, k: b.k, n: b.n, rf: b.rf, shops, area: Math.abs(A) / 2, // kimlik konumdan türer: karolar hangi sırayla inerse insin bina her açılışta aynı renkte olur
+      id: (Math.imul(Math.round(cx * 10), 73856093) ^ Math.imul(Math.round(cz * 10), 19349663)) >>> 12 };
     const [ccx, ccz] = this.chunkOf(cx, cz), ck = this.ckey(ccx, ccz);
     let ch = this.bchunks.get(ck); if (!ch) this.bchunks.set(ck, ch = []); ch.push(bd);
-    for (let gz = Math.floor((minz - this.Z0) / 25); gz <= Math.floor((maxz - this.Z0) / 25); gz++)
+    // saçağın altından geçilir: çarpışma ızgarasına girmez
+    if (bd.k !== 'o') for (let gz = Math.floor((minz - this.Z0) / 25); gz <= Math.floor((maxz - this.Z0) / 25); gz++)
       for (let gx = Math.floor((minx - this.X0) / 25); gx <= Math.floor((maxx - this.X0) / 25); gx++) {
         const k = gz * 8192 + gx; let a = this.bgrid.get(k); if (!a) this.bgrid.set(k, a = []); a.push(bd);
       }
     if (bd.k === 'a' || bd.k === 'm' || bd.k === 'h' || bd.k === 's') if (bd.n) this.landmarks.push(bd);
+  }
+  // bina olmayan sabit engel (metro girişi): çarpışma ızgarasına eklenir, çizilmez
+  addCollider(p, base, top) {
+    let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); }
+    const o = { p: new Float32Array(p), minx: a, maxx: c, minz: b, maxz: d, cx: (a + c) / 2, cz: (b + d) / 2, base, top, h: top - base, lv: 1, k: 'mt', area: 0, id: 0 };
+    for (let gz = Math.floor((b - this.Z0) / 25); gz <= Math.floor((d - this.Z0) / 25); gz++) for (let gx = Math.floor((a - this.X0) / 25); gx <= Math.floor((c - this.X0) / 25); gx++) { const k = gz * 8192 + gx; let l = this.bgrid.get(k); if (!l) this.bgrid.set(k, l = []); l.push(o); }
   }
   buildingsNear(x, z) { return this.bgrid.get(Math.floor((z - this.Z0) / 25) * 8192 + Math.floor((x - this.X0) / 25)) || []; }
   insideBuilding(x, z) { for (const b of this.buildingsNear(x, z)) if (x > b.minx && x < b.maxx && z > b.minz && z < b.maxz && pip(x, z, b.p)) return b; return null; }

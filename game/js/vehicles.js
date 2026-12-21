@@ -1,5 +1,6 @@
 // Araçlar: özgün prosedürel modeller (sedan, hatchback, SUV, taksi, minibüs, otobüs), fizik, trafik yapay zekâsı, park etmiş araçlar.
 import * as THREE from 'three';
+import { blobMat } from './people.js';
 import { clamp, lerp, angDiff, hash, closestOnSeg } from './world.js';
 
 // yan profil: [uzunluk ekseni x (ön = +), yükseklik y]
@@ -23,7 +24,7 @@ const trimMat = new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.
 const chromeMat = new THREE.MeshStandardMaterial({ color: '#d8dde0', metalness: 1, roughness: 0.18 });
 // lastik + jant tek ağ (köşe renkli): araç başına 8 yerine 4 çizim
 const wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.62 });
-const TIRE_C = new THREE.Color('#141414').convertSRGBToLinear(), RIM_C = new THREE.Color('#b9bdc1').convertSRGBToLinear();
+const TIRE_C = new THREE.Color('#1b1b1c'), RIM_C = new THREE.Color('#b9bdc1');
 export const headMat = new THREE.MeshStandardMaterial({ color: '#f4f4f0', emissive: '#fff3d6', emissiveIntensity: 0.2, roughness: 0.1 });
 const tailBase = new THREE.MeshStandardMaterial({ color: '#6a0a0e', emissive: '#ff1a1a', emissiveIntensity: 0.15, roughness: 0.2 });
 const plateTex = (() => {
@@ -123,6 +124,8 @@ function wheelGeo(r) {
 
 export const CAR_COLORS = ['#f2f2f2', '#f2f2f2', '#e9e9e9', '#141518', '#1d1e22', '#7d8187', '#a9adb2', '#c3c6c9', '#6b1218', '#1c3a6e', '#2f4a3c', '#b9a27a', '#4a2a3a', '#2a5d7a', '#8a8f6a', '#b5341f'];
 
+let _bs = null; const blobSq = () => (_bs ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+
 export class Vehicle {
   constructor(sys, type, color, x, z, heading) {
     this.sys = sys; this.type = type; const T = TYPES[type]; this.T = T;
@@ -146,6 +149,7 @@ export class Vehicle {
       spin.add(wm); piv.add(spin); wgrp.add(piv); this.wheels.push({ piv, spin, front: sz < 0 });
     }
     grp.add(wgrp); this.wheelGroup = wgrp;
+    if (!sys.Q.shadows) { const b = new THREE.Mesh(blobSq(), blobMat()); b.scale.set(T.W * 1.5, 1, T.L * 1.22); b.position.y = 0.05; b.renderOrder = 1; grp.add(b); }
     this.mesh = grp; sys.scene.add(grp);
     this.x = x; this.z = z; this.heading = heading; this.y = sys.w.ground(x, z); this.vy = 0;
     this.vx = 0; this.vz = 0; this.speed = 0; this.steer = 0; this.spinA = 0;

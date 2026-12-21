@@ -32,7 +32,7 @@ class Acc {
   }
 }
 const LIN = new Map(); // salt okunur renk önbelleği
-const lin = (h) => { let c = LIN.get(h); if (!c) LIN.set(h, c = new THREE.Color(h).convertSRGBToLinear()); return c; };
+const lin = (h) => { let c = LIN.get(h); if (!c) LIN.set(h, c = new THREE.Color(h)); return c; };
 const _nm = new THREE.Matrix3();
 
 // ağaç parçaları
@@ -131,7 +131,7 @@ export class Props {
       q.setFromAxisAngle(Y, r() * 6.28); s.setScalar(scale); pv.set(x, y, z); mtx.compose(pv, q, s);
       B.addGeo(TRUNK, mtx, lin('#5b4636'));
       if (kind === 0) {
-        const hue = 0.2 + r() * 0.09, col = new THREE.Color().setHSL(hue, 0.42 + r() * 0.15, 0.22 + r() * 0.1).convertSRGBToLinear();
+        const hue = 0.2 + r() * 0.09, col = new THREE.Color().setHSL(hue, 0.42 + r() * 0.15, 0.17 + r() * 0.08);
         const m2 = mtx.clone().multiply(new THREE.Matrix4().makeTranslation(0, 4.3, 0));
         T.addGeo(CROWNS[Math.floor(r() * 3)], m2, col, 4 * scale);
       } else if (kind === 1) T.addGeo(PINE, mtx, lin(r() < 0.5 ? '#2c4a2a' : '#34502e'), 9 * scale);
@@ -202,6 +202,8 @@ export class Props {
           for (const sd of main && rd.w >= 10 ? [-1, 1] : [idx % 2 ? -1 : 1]) {
             const off = rd.w / 2 + 1.0, x = ax + ux * t + nx * off * sd, z = az + uz * t + nz * off * sd;
             if (!inChunk(x, z) || w.insideBuilding(x, z)) continue;
+            // bölünmüş yollarda şeritler üst üste biner: direk karşı yolun ortasına dikilmesin
+            if (w.nearestRoad(x, z, 0.5, (rr) => rr !== rd && rr.drive && !rr.tu && !rr.br)) continue;
             if (level >= 2) lamp(M, L, PL, w, x, z, -nx * sd, -nz * sd);
             if (level >= 1 && main && r() < 0.7) {
               const tx = x + ux * spacing / 2, tz = z + uz * spacing / 2;
@@ -240,6 +242,15 @@ export class Props {
       if (rd.w >= 12) lines.push([rd.w / 2 - 0.4, null], [-rd.w / 2 + 0.4, null]);
     }
     const hw = 0.075, lift = 0.035;
+    // başka bir yolun asfaltı içinde kalan çizgiyi atla: kavşakta her çizgi; yan yana (bölünmüş) yolda kenar çizgileri,
+    // karşılıklı iki kenardan yalnız biri kalır ki ortada tek refüj çizgisi olsun
+    const buried = (x, z, ux, uz, d) => {
+      const o = w.nearestRoad(x, z, -0.3, (rr) => rr !== rd && rr.drive && !rr.tu && !rr.br && rr.t !== 'service');
+      if (!o) return false;
+      const q = o.r.p, i = o.i, L = Math.hypot(q[i + 2] - q[i], q[i + 3] - q[i + 1]) || 1;
+      const par = Math.abs(((q[i + 2] - q[i]) * ux + (q[i + 3] - q[i + 1]) * uz) / L) > 0.88;
+      return par ? Math.abs(d) > rd.w / 2 - 1 && (o.d < -1.2 || rd.p[0] > q[0]) : true;
+    };
     for (const [d, dash] of lines) {
       let s0 = 0;
       for (let i = 0; i < p.length - 2; i += 2) {
@@ -257,7 +268,7 @@ export class Props {
         for (const [t0, t1] of ivs) {
           for (let t = t0; t < t1 - 0.01; t += 2) {
             const ta = t, tb = Math.min(t1, t + 2), mx = ax + ux * (ta + tb) / 2 + nx * d, mz = az + uz * (ta + tb) / 2 + nz * d;
-            if (!inChunk(mx, mz)) continue;
+            if (!inChunk(mx, mz) || buried(mx, mz, ux, uz, d)) continue;
             const P0 = [ax + ux * ta + nx * d, az + uz * ta + nz * d], P1 = [ax + ux * tb + nx * d, az + uz * tb + nz * d];
             const y0 = w.ground(P0[0], P0[1]) + lift, y1 = w.ground(P1[0], P1[1]) + lift;
             const v = [[P0[0] - nx * hw, y0, P0[1] - nz * hw], [P1[0] - nx * hw, y1, P1[1] - nz * hw], [P1[0] + nx * hw, y1, P1[1] + nz * hw], [P0[0] + nx * hw, y0, P0[1] + nz * hw]];

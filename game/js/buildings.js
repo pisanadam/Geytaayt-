@@ -9,7 +9,8 @@ const TINT = {
   c: ['#dcdcd8', '#c8cfd4', '#e6e2da'], a: ['#cfd6da'], i: ['#cfd0cc', '#bfc4c6', '#d8d2c4'],
   s: ['#f0c77a', '#e9b96a', '#f2d49a'], h: ['#f2f2ee', '#e8ecef'], m: ['#efeadf'], x: ['#cfc7b6', '#bdb5a5'],
 };
-const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear();
+// ColorManagement açık: Color(hex) zaten doğrusal uzaya çevirir (ikinci dönüşüm renkleri koyulaştırıp şekerleştiriyordu)
+const lin = (hex) => new THREE.Color(hex);
 const COPING = lin('#d8d4cc'), SLAB = lin('#cfcac0');
 const STYLE_OF = (b) => b.k === 'r' ? [0, 1, 2][Math.floor(hash(b.id * 13) * 3)] : b.k === 'g' || b.k === 'x' ? 3 : b.k === 'c' ? (b.lv >= 4 ? 4 : 0) : b.k === 'a' ? 4 : b.k === 'i' ? 5 : b.k === 's' || b.k === 'h' ? 6 : b.k === 'm' ? 7 : 0;
 
@@ -79,16 +80,31 @@ function cyl(A, x, y, z, r, h, col, seg = 10, axis = 'y', ax = 1, az = 0) {
   }
 }
 
+// camlarda gökyüzü yansıması: ortam ışığı kısıldığından camlar simsiyah kalmasın
+const SKYREF = `uniform vec3 uSkyH, uSkyZ;
+vec3 skyRef(vec3 n){
+  vec3 v = normalize(vViewPosition), r = reflect(-v, n);
+  float up = dot(r, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)), fr = .1 + .75 * pow(1. - clamp(dot(v, n), 0., 1.), 4.);
+  return mix(uSkyH, uSkyZ, smoothstep(0., .7, up)) * mix(.35, 1., smoothstep(-.35, .05, up)) * fr;
+}`;
+
 export class Buildings {
   constructor(world, scene, Q, T, R, signs) {
     this.w = world; this.scene = scene; this.Q = Q; this.signs = signs;
     this.night = { value: 0 };
+    this.skyHor = { value: new THREE.Color() }; this.skyZen = { value: new THREE.Color() };
     this.facadeMat = this.makeFacadeMat(T);
     this.flatMat = new THREE.MeshStandardMaterial({ name: 'b_flatMat', map: R.flat, normalMap: R.flatN, vertexColors: true, roughness: 0.95 });
     this.tileMat = new THREE.MeshStandardMaterial({ name: 'b_tileMat', map: R.tile, normalMap: R.tileN, vertexColors: true, roughness: 0.72 });
     this.propMat = new THREE.MeshStandardMaterial({ name: 'b_propMat', vertexColors: true, roughness: 0.75, metalness: 0.05 });
     this.metalMat = new THREE.MeshStandardMaterial({ name: 'b_metalMat', vertexColors: true, roughness: 0.35, metalness: 0.75 });
-    this.glassMat = new THREE.MeshStandardMaterial({ name: 'b_glassMat', color: '#1c2a33', roughness: 0.04, metalness: 0.2, envMapIntensity: 1.4 });
+    this.glassMat = new THREE.MeshStandardMaterial({ name: 'b_glassMat', color: '#1c2a33', roughness: 0.04, metalness: 0.2 });
+    this.glassMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uSkyH = this.skyHor; sh.uniforms.uSkyZ = this.skyZen;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + SKYREF)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += skyRef(normal);');
+    };
+    this.glassMat.customProgramCacheKey = () => 'cam-v1';
     this.railMat = new THREE.MeshStandardMaterial({ name: 'b_railMat', map: railTex(), alphaTest: 0.5, side: THREE.DoubleSide, color: '#4a4a4a', roughness: 0.45, metalness: 0.6 });
     this.signMat = new THREE.MeshStandardMaterial({ name: 'b_signMat', map: signs.tex, roughness: 0.5, emissive: '#ffffff', emissiveMap: signs.tex, emissiveIntensity: 0.05 });
     this.poiSignCache = new Map();
@@ -99,16 +115,18 @@ export class Buildings {
     const night = this.night;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.atlasC = { value: T.color }; sh.uniforms.atlasP = { value: T.prop }; sh.uniforms.atlasN = { value: T.normal }; sh.uniforms.uNight = night;
+      sh.uniforms.uSkyH = this.skyHor; sh.uniforms.uSkyZ = this.skyZen;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
 attribute vec3 tan3; attribute vec4 wdata; attribute vec3 tint; attribute float floors;
-varying vec2 vFac; varying vec4 vW; varying vec3 vTint; varying float vFloors; varying vec3 vTanV;`)
+varying vec2 vFac; flat varying vec4 vW; flat varying vec3 vTint; flat varying float vFloors; varying vec3 vTanV;`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 vFac = uv; vW = wdata; vTint = tint; vFloors = floors; vTanV = normalize((modelViewMatrix * vec4(tan3, 0.)).xyz);`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
 uniform sampler2D atlasC, atlasP, atlasN; uniform float uNight;
-varying vec2 vFac; varying vec4 vW; varying vec3 vTint; varying float vFloors; varying vec3 vTanV;
+${SKYREF}
+varying vec2 vFac; flat varying vec4 vW; flat varying vec3 vTint; flat varying float vFloors; varying vec3 vTanV;
 float fh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float fRough; vec3 fN; float fLit;`)
         .replace('#include <map_fragment>', `
@@ -148,9 +166,10 @@ float fRough; vec3 fN; float fLit;`)
 { vec3 Bv = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
   normal = normalize(vTanV * fN.x + Bv * fN.y + normal * max(fN.z, 0.3)); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.82, 1.0), step(0.82, fh(vec2(vW.y * 9. + floor(vFac.x), floor(vFac.y))))) * fLit * 1.6;`);
+totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.82, 1.0), step(0.82, fh(vec2(vW.y * 9. + floor(vFac.x), floor(vFac.y))))) * fLit * 1.6;
+totalEmissiveRadiance += skyRef(normal) * smoothstep(.3, .08, fRough);`);
     };
-    m.customProgramCacheKey = () => 'facade-v1';
+    m.customProgramCacheKey = () => 'facade-v3';
     return m;
   }
 
@@ -183,6 +202,7 @@ totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.82, 1.0), step(0
   }
 
   one(b, W, RF, RT, P, M, G, S, detail, extra, RL) {
+    if (b.k === 'o') { canopy(P, M, b); return; }
     const p = b.p, n = p.length / 2, id = b.id;
     const style = STYLE_OF(b), seed = id % 3;
     const pal = TINT[b.k] || TINT.r, tint = lin(pal[Math.floor(hash(id * 7 + 1) * pal.length)]);
@@ -296,6 +316,7 @@ totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.82, 1.0), step(0
       const st = styleFn(poi); if (!st) continue;
       let best = null, bd = 16;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const b of this.w.buildingsNear(poi.x + dx * 25, poi.z + dz * 25)) {
+        if (b.k === 'mt') continue;
         const p = b.p, n = p.length / 2;
         for (let i = 0; i < n; i++) {
           const ax = p[i * 2], az = p[i * 2 + 1], bx = p[((i + 1) % n) * 2], bz = p[((i + 1) % n) * 2 + 1], L = Math.hypot(bx - ax, bz - az);
@@ -312,10 +333,10 @@ totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.82, 1.0), step(0
         const t = canvasTex(c); mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#fff', emissiveIntensity: 0.08, roughness: 0.4 });
         this.poiSignCache.set(key, mat);
       }
-      const w = Math.min(st.brand ? 8 : 5.5, best.L * 0.9), h = w / 4;
+      const w = Math.min(st.brand ? 6.4 : 5.2, best.L * 0.9), h = w / 4;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
       const nx = -best.uz, nz = best.ux;
-      m.position.set(best.qx + nx * 0.25, best.b.base + 0.6 + 3.2 + (st.brand ? 0.4 : 0), best.qz + nz * 0.25);
+      m.position.set(best.qx + nx * 0.25, best.b.base + 0.6 + 3 - h / 2 - 0.05, best.qz + nz * 0.25);
       m.rotation.y = Math.atan2(nx, nz);
       group.add(m);
       if (st.brand) { // ışıklı kutu çerçevesi
@@ -360,7 +381,7 @@ function hipRoof(RT, P, b, eave, tint) {
   const C = (a, c) => [cx + ux * a + vx * c, cz + uz * a + vz * c];
   const p00 = C(-L / 2, -W / 2), p10 = C(L / 2, -W / 2), p11 = C(L / 2, W / 2), p01 = C(-L / 2, W / 2);
   const r0 = C(-r, 0), r1 = C(r, 0);
-  const tc = new THREE.Color(['#a8523a', '#b3613f', '#94483a', '#8a5a48', '#9c4f36'][Math.floor(hash(b.id) * 5)]).convertSRGBToLinear();
+  const tc = new THREE.Color(['#a8523a', '#b3613f', '#94483a', '#8a5a48', '#9c4f36'][Math.floor(hash(b.id) * 5)]);
   const slope = Math.hypot(W / 2, rise);
   const face = (verts, uvs) => {
     const a = new THREE.Vector3(...verts[0]), bb = new THREE.Vector3(...verts[1]), c = new THREE.Vector3(...verts[2]);
@@ -385,6 +406,30 @@ function hipRoof(RT, P, b, eave, tint) {
   if (hash(b.id * 3) < 0.5) box(P, cx + ux * r * 0.5, top - 0.2, cz + uz * r * 0.5, ux, uz, 0.6, 1.6, 0.6, lin('#9a6a52'));
 }
 
+// duvarsız saçak (akaryakıt, pazar yeri): ince tabla + direkler
+function canopy(P, M, b) {
+  const p = b.p, n = p.length / 2, y1 = b.top, y0 = y1 - 0.45, cont = [];
+  for (let i = 0; i < n; i++) cont.push(new THREE.Vector2(p[i * 2], p[i * 2 + 1]));
+  const top = lin('#d9d6cf'), under = lin('#c4c2bc'), edge = lin(['#b3262b', '#1f5f9e', '#e8e4da', '#2f7a46'][Math.floor(hash(b.id * 3) * 4)]);
+  for (const t of THREE.ShapeUtils.triangulateShape(cont, [])) {
+    const v = t.map((k) => cont[k]);
+    quad3(P, v.map((q) => [q.x, y1, q.y]), [0, 1, 0], top); quad3(P, v.map((q) => [q.x, y0, q.y]), [0, -1, 0], under);
+  }
+  for (let i = 0; i < n; i++) {
+    const ax = p[i * 2], az = p[i * 2 + 1], bx = p[((i + 1) % n) * 2], bz = p[((i + 1) % n) * 2 + 1], L = Math.hypot(bx - ax, bz - az); if (L < 0.1) continue;
+    quad(P, [[ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az]], [-(bz - az) / L, 0, (bx - ax) / L], edge);
+    // direkler: köşeler ve uzun kenarlarda her ~9 m, tablanın 0.6 m içinde
+    const k = Math.max(1, Math.round(L / 9));
+    for (let j = 0; j < k; j++) {
+      const x = ax + (bx - ax) * j / k, z = az + (bz - az) * j / k, dx = b.cx - x, dz = b.cz - z, d = Math.hypot(dx, dz) || 1;
+      cyl(M, x + dx / d * 0.7, b.base, z + dz / d * 0.7, 0.13, y0 - b.base, lin('#9a9da0'), 8);
+    }
+  }
+}
+function quad3(A, v, n, col) {
+  const cr = (v[1][2] - v[0][2]) * (v[2][0] - v[0][0]) - (v[1][0] - v[0][0]) * (v[2][2] - v[0][2]);
+  for (const i of cr * n[1] >= 0 ? [0, 1, 2] : [0, 2, 1]) { A.push('position', ...v[i]); A.push('normal', ...n); A.push('color', col.r, col.g, col.b); }
+}
 function insideWithMargin(b, x, z, m) {
   if (!pip(x, z, b.p)) return false;
   const p = b.p, n = p.length / 2;

@@ -1,6 +1,6 @@
 // Arazi: 250 m'lik parçalar, yol düzleştirme, splat (asfalt/kilit taşı/çim/toprak) gölgelendirici, su, uzak arazi.
 import * as THREE from 'three';
-import { CHUNK, DRIVE, pip, clamp } from './world.js';
+import { CHUNK, DRIVE, pip, clamp, hash } from './world.js';
 
 const GREEN = { park: 255, grass: 235, pitch: 255, play: 200, cem: 150, wood: 170, orchard: 120, scrub: 70, field: 40, farm: 0 };
 const MIXED = { res: [0, 75, 70], farm: [0, 0, 40] };
@@ -104,15 +104,31 @@ tNrm = (texture2D(tAsphN, uA).xyz * wa + texture2D(tPaveN, uP).xyz * wp + textur
     const line = (p) => { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); };
     const areas = w.agrid.get(w.ckey(cx, cz)) || [];
     const pri = (a) => (MIXED[a.k] ? 0 : PAVED[a.k] ? 1 : 2);
+    // şehir içi parseller: OSM'de arsa örtüsü yok, apartman aralarına bozkır toprağı düşüyordu.
+    // Her binanın çevresi rastgele bahçe / kilit taşı avlu / beton karışımı olur.
+    const near = [], wide = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const b of w.bchunks.get(w.ckey(cx + dx, cz + dz)) || [])
+      if (b.maxx > x0 - 42 && b.minx < x0 + CHUNK + 42 && b.maxz > z0 - 42 && b.minz < z0 + CHUNK + 42) { wide.push(b); if (b.maxx > x0 - 14 && b.minx < x0 + CHUNK + 14 && b.maxz > z0 - 14 && b.minz < z0 + CHUNK + 14) near.push(b); }
+    // binaların uzağına da seyrek ot karışır: boş arsalar çöl gibi görünmesin
+    g.strokeStyle = 'rgb(0,20,120)'; g.lineWidth = 80; for (const b of wide) { poly(b.p); g.stroke(); }
+    g.strokeStyle = 'rgb(0,30,165)'; g.lineWidth = 46; for (const b of wide) { poly(b.p); g.stroke(); }
+    const yards = () => {
+      for (const b of near) {
+        if (b.k === 'g' || b.k === 'x') continue; // gecekondu çevresi toprak kalsın
+        const t = hash(b.id * 41 + 5);
+        poly(b.p); g.lineWidth = 19; g.strokeStyle = t < 0.42 ? 'rgb(0,30,200)' : t < 0.8 ? 'rgb(0,185,20)' : 'rgb(120,90,0)'; g.stroke();
+      }
+    };
+    let yardDone = false;
     for (const a of [...areas].sort((x, y) => pri(x) - pri(y))) {
+      if (!yardDone && pri(a) > 0) { yardDone = true; yards(); }
       if (MIXED[a.k]) { poly(a.p); g.fillStyle = `rgb(${MIXED[a.k].join(',')})`; g.fill(); }
       else if (GREEN[a.k] !== undefined) { poly(a.p); g.fillStyle = `rgb(0,0,${GREEN[a.k]})`; g.fill(); }
       else if (PAVED[a.k]) { poly(a.p); g.fillStyle = `rgb(${PAVED[a.k][0]},${PAVED[a.k][1]},0)`; g.fill(); }
     }
+    if (!yardDone) yards();
     // bina çevresi (beton/kilit taşı)
-    const bl = w.bchunks;
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const b of bl.get(w.ckey(cx + dx, cz + dz)) || []) {
-      if (b.maxx < x0 - 6 || b.minx > x0 + CHUNK + 6 || b.maxz < z0 - 6 || b.minz > z0 + CHUNK + 6) continue;
+    for (const b of near) {
       poly(b.p); g.fillStyle = 'rgb(0,150,0)'; g.lineWidth = b.k === 'g' || b.k === 'x' ? 2 : 4.5; g.strokeStyle = 'rgb(0,170,0)'; g.stroke(); g.fill();
     }
     // yollar
