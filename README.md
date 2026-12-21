@@ -38,6 +38,9 @@ cd game && python3 -m http.server 8000
 # tarayıcıda http://localhost:8000
 ```
 
+## Tek HTML dosyası
+`node tools/build_single.mjs` → `dist/gecioren.html` (~5 MB). Tüm kod ve gzip'li harita verisi içine gömülüdür; sunucu gerekmez, çift tıklayınca tarayıcıda açılır. (Node 18+ ve ilk seferde esbuild'i indirmek için npm erişimi gerekir.)
+
 ## Haritayı yeniden üretmek
 `tools/build_world.py <osm_karoları_klasörü> <dem_klasörü> <sınır.geojson>` OSM karolarını (api.openstreetmap.org `map?bbox=`), Terrarium yükseklik karolarını (`elevation-tiles-prod`, zoom 13) ve Keçiören sınırını (Nominatim, ilişki 1811393) okuyup `game/data/` klasörünü üretir.
 
