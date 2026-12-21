@@ -218,7 +218,7 @@ const gaveUp = (j) => { const f = failed.get(j.k + j.t); return !!f && f.n >= 2 
 
 // ---------------------------------------------------------------- oyuncu
 const player = { x: 0, z: 0, y: 0, vy: 0, heading: 0, onGround: true, vehicle: null, money: 500, speed: 0, wanted: 0 };
-player.mesh = makePerson({ seed: 0.4242, female: false, height: 1.78, skin: '#d9a77f', hair: '#16100c', top: '#20324f', bottom: '#2f3f5c', shoe: '#e8e8e8' });
+player.mesh = makePerson({ seed: 0.4242, female: false, height: 1.78, skin: '#d9a77f', hair: '#16100c', top: '#2b4770', inner: '#d9d5cb', bottom: '#34466a', shoe: '#e8e8e8' });
 scene.add(player.mesh);
 // başlangıç: FTZ AVM önü
 let spawn = world.pois.find((p) => /ftz/i.test(p.n || '')) || world.pois.find((p) => p.k === 'mall') || { x: 0, z: 0 };

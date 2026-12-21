@@ -50,16 +50,31 @@ export function makePerson(opt = {}) {
   // boyun, baş
   add(new THREE.CylinderGeometry(0.05 * s, 0.06 * s, 0.12 * s, 8), 'neck', skin, T(0, 1.55 * s, 0));
   add(new THREE.SphereGeometry(0.105 * s, 14, 10).scale(0.95, 1.12, 1.02), 'head', skin, T(0, 1.68 * s, 0.005));
-  add(new THREE.SphereGeometry(0.035 * s, 6, 4), 'head', skin, T(0, 1.66 * s, -0.1 * s)); // burun
-  if (scarf) {
-    add(new THREE.SphereGeometry(0.122 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62).scale(1, 1.1, 1.05), 'head', lin(pick(SCARF, R(12))), T(0, 1.69 * s, 0.02 * s));
-    add(new THREE.CylinderGeometry(0.11 * s, 0.17 * s, 0.2 * s, 12), 'neck', lin(pick(SCARF, R(12))), T(0, 1.52 * s, 0.01));
-  } else {
-    const long = female && R(13) < 0.8;
-    add(new THREE.SphereGeometry(0.113 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI * (long ? 0.6 : 0.42)).scale(1, 1.08, 1.06), 'head', hair, T(0, 1.7 * s, 0.012 * s));
-    if (long) add(capsule(0.08 * s, 0.18 * s).scale(1.2, 1, 0.6), 'head', hair, T(0, 1.58 * s, 0.07 * s));
-    if (!female && R(14) < 0.45) add(new THREE.SphereGeometry(0.1 * s, 10, 6, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.4).scale(1, 1, 1), 'head', hair.clone().multiplyScalar(0.8), T(0, 1.665 * s, -0.012 * s)); // sakal
+  // yüz: önü arkadan ayırt edilsin (model -z yönüne bakar)
+  add(new THREE.SphereGeometry(0.032 * s, 6, 5).scale(0.75, 1.1, 1), 'head', skin, T(0, 1.66 * s, -0.1 * s)); // burun
+  const eye = lin('#17110c'), brow = hair.clone().multiplyScalar(0.9), lip = skin.clone().multiplyScalar(0.62);
+  for (const ex of [-0.036, 0.036]) {
+    add(new THREE.SphereGeometry(0.014 * s, 6, 4), 'head', eye, T(ex * s, 1.695 * s, -0.092 * s)); // göz
+    add(new THREE.BoxGeometry(0.042 * s, 0.011 * s, 0.02 * s), 'head', brow, T(ex * 1.05 * s, 1.722 * s, -0.094 * s)); // kaş
+    add(new THREE.SphereGeometry(0.03 * s, 6, 4).scale(0.45, 1, 0.75), 'head', skin, T(ex / 0.036 * 0.1 * s, 1.675 * s, 0.01 * s)); // kulak
   }
+  add(new THREE.BoxGeometry(0.04 * s, 0.009 * s, 0.012 * s), 'head', lip, T(0, 1.625 * s, -0.093 * s)); // ağız
+  if (scarf) {
+    // başörtüsü: tepe kapalı, yüz açık
+    const sc = lin(pick(SCARF, R(12)));
+    add(new THREE.SphereGeometry(0.122 * s, 14, 5, 0, Math.PI * 2, 0, Math.PI * 0.3).scale(1, 1.1, 1.05), 'head', sc, T(0, 1.69 * s, 0.02 * s));
+    add(new THREE.SphereGeometry(0.122 * s, 14, 6, Math.PI * 1.5 + 0.95, Math.PI * 2 - 1.9, Math.PI * 0.3, Math.PI * 0.45).scale(1, 1.1, 1.05), 'head', sc, T(0, 1.69 * s, 0.02 * s));
+    add(new THREE.CylinderGeometry(0.11 * s, 0.17 * s, 0.2 * s, 12), 'neck', sc, T(0, 1.52 * s, 0.01));
+  } else {
+    // saç arkaya doğru eğik: alında saç çizgisi yüksek, ensede alçak
+    const long = female && R(13) < 0.8;
+    add(new THREE.SphereGeometry(0.113 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI * (long ? 0.6 : 0.42)).rotateX(0.35).scale(1, 1.08, 1.06), 'head', hair, T(0, 1.7 * s, 0.012 * s));
+    if (long) add(capsule(0.08 * s, 0.18 * s).scale(1.2, 1, 0.6), 'head', hair, T(0, 1.58 * s, 0.07 * s));
+    if (!female && R(14) < 0.45) add(new THREE.SphereGeometry(0.1 * s, 10, 6, Math.PI * 1.1, Math.PI * 0.8, Math.PI * 0.55, Math.PI * 0.4), 'head', hair.clone().multiplyScalar(0.8), T(0, 1.665 * s, -0.012 * s)); // sakal (yalnız önde)
+  }
+  // açık ceketin altından görünen tişört (göğüs önü)
+  const inner = opt.inner ? lin(opt.inner) : coat && R(16) < 0.6 ? lin(pick(TOPS, R(17))) : null;
+  if (inner) add(capsule(0.06 * s, 0.24 * s, 8).scale(1, 1, 0.35), 'chest', inner, T(0, 1.33 * s, -0.092 * s * build));
   // kollar
   for (const sd of ['L', 'R']) {
     const x = (sd === 'L' ? 1 : -1) * 0.215 * s * build;
@@ -99,20 +114,29 @@ const personMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness
 // yürüme/koşma pozu: v m/s
 export function animate(p, dt, v, mode = 'walk') {
   const u = p.userData, b = u.bones;
-  if (mode === 'sit') { b.thL.rotation.x = b.thR.rotation.x = -1.5; b.shL.rotation.x = b.shR.rotation.x = 1.5; return; }
+  // rotation.x: kalça/omuz için + öne; diz yalnız geriye (baldır -), dirsek yalnız öne (önkol +) bükülür
+  if (mode === 'sit') { b.thL.rotation.x = b.thR.rotation.x = 1.5; b.shL.rotation.x = b.shR.rotation.x = -1.5; b.ftL.rotation.x = b.ftR.rotation.x = 0; return; }
   const run = v > 3.5;
   u.phase += dt * (run ? v * 1.55 : v * 2.6 + 0.0001);
-  const ph = u.phase, amp = clamp(v / (run ? 6 : 1.4), 0, 1);
-  const legA = (run ? 0.85 : 0.5) * amp, armA = (run ? 1.0 : 0.38) * amp;
-  b.thL.rotation.x = Math.sin(ph) * legA; b.thR.rotation.x = -Math.sin(ph) * legA;
-  b.shL.rotation.x = Math.max(0, -Math.sin(ph + 0.6)) * (run ? 1.4 : 0.8) * amp;
-  b.shR.rotation.x = Math.max(0, Math.sin(ph + 0.6)) * (run ? 1.4 : 0.8) * amp;
-  b.ftL.rotation.x = -b.shL.rotation.x * 0.3; b.ftR.rotation.x = -b.shR.rotation.x * 0.3;
-  b.upL.rotation.x = -Math.sin(ph) * armA; b.upR.rotation.x = Math.sin(ph) * armA;
-  b.loL.rotation.x = -(run ? 1.3 : 0.25) - Math.max(0, -Math.sin(ph)) * 0.3 * amp; b.loR.rotation.x = -(run ? 1.3 : 0.25) - Math.max(0, Math.sin(ph)) * 0.3 * amp;
+  const ph = u.phase, sn = Math.sin(ph), amp = clamp(v / (run ? 6 : 1.4), 0, 1);
+  const legA = (run ? 0.85 : 0.5) * amp, armA = (run ? 1.0 : 0.38) * amp, knee = (run ? 1.5 : 0.8) * amp, kb = 0.06 * amp;
+  b.thL.rotation.x = sn * legA; b.thR.rotation.x = -sn * legA;
+  // diz en çok, bacak arkadan öne salınmaya başlarken bükülür; basarken düze yakın
+  b.shL.rotation.x = -(kb + Math.max(0, -Math.sin(ph - 0.9)) * knee);
+  b.shR.rotation.x = -(kb + Math.max(0, Math.sin(ph - 0.9)) * knee);
+  // ayak: basarken yere paralel, topuk vuruşunda burun yukarı, itişte aşağı
+  b.ftL.rotation.x = -(b.thL.rotation.x + b.shL.rotation.x) * 0.75;
+  b.ftR.rotation.x = -(b.thR.rotation.x + b.shR.rotation.x) * 0.75;
+  // kollar bacakların tersine sallanır
+  b.upL.rotation.x = -sn * armA; b.upR.rotation.x = sn * armA;
+  const el = run ? 1.3 : 0.12 + 0.13 * amp;
+  b.loL.rotation.x = el + Math.max(0, -sn) * 0.3 * amp; b.loR.rotation.x = el + Math.max(0, sn) * 0.3 * amp;
   b.upL.rotation.z = 0.08; b.upR.rotation.z = -0.08;
-  b.chest.rotation.y = Math.sin(ph) * 0.12 * amp; b.chest.rotation.x = run ? -0.18 * amp : 0;
-  b.hips.position.y = 0.98 * u.s + Math.abs(Math.cos(ph)) * (run ? 0.06 : 0.025) * amp - (run ? 0.03 : 0);
+  // omuz, öne giden kolla birlikte öne döner (kalçaya ters)
+  b.chest.rotation.y = -sn * 0.12 * amp; b.chest.rotation.x = run ? -0.18 * amp : 0;
+  // kalça yüksekliği: alttaki ayak yere değsin (ayak havada süzülmesin); koşuda adımlar arası kısa uçuş
+  const reach = (th, sh) => 0.43 * Math.cos(th) + 0.44 * Math.cos(th + sh);
+  b.hips.position.y = u.s * (0.11 + Math.max(reach(b.thL.rotation.x, b.shL.rotation.x), reach(b.thR.rotation.x, b.shR.rotation.x)) + (run ? 0.05 * amp * sn * sn : 0));
   if (v < 0.05) { // nefes
     u.idle = (u.idle || 0) + dt; b.chest.rotation.x = Math.sin(u.idle * 1.6) * 0.02;
   }
