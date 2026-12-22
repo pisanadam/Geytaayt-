@@ -166,10 +166,10 @@ float fRough; vec3 fN; float fLit;`)
 { vec3 Bv = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
   normal = normalize(vTanV * fN.x + Bv * fN.y + normal * max(fN.z, 0.3)); }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.82, 1.0), step(0.82, fh(vec2(vW.y * 9. + floor(vFac.x), floor(vFac.y))))) * fLit * 1.6;
+totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.82, 1.0), step(0.82, fh(vec2(vW.y * 9. + floor(vFac.x), floor(vFac.y))))) * fLit * (.45 + .4 * fh(vec2(floor(vFac.x) * 2.3 + vW.z * 5., floor(vFac.y) * 4.1)));
 totalEmissiveRadiance += skyRef(normal) * smoothstep(.3, .08, fRough);`);
     };
-    m.customProgramCacheKey = () => 'facade-v3';
+    m.customProgramCacheKey = () => 'facade-v4';
     return m;
   }
 
@@ -214,7 +214,7 @@ totalEmissiveRadiance += skyRef(normal) * smoothstep(.3, .08, fRough);`);
     // giriş duvarı: en uzun kenar
     let entry = -1, el = 0;
     for (let i = 0; i < n; i++) { const L = Math.hypot(p[((i + 1) % n) * 2] - p[i * 2], p[((i + 1) % n) * 2 + 1] - p[i * 2 + 1]); if (L > el) { el = L; entry = i; } }
-    const balcB = b.k === 'r' && b.lv >= 3;
+    const balcB = b.k === 'r' && b.lv >= 3, named = detail ? this.namedWalls(b) : null;
     const balcType = Math.floor(hash(id * 17) * 3); // 0 açık korkuluk, 1 dolu, 2 cam balkon
     for (let i = 0; i < n; i++) {
       const ax = p[i * 2], az = p[i * 2 + 1], bx = p[((i + 1) % n) * 2], bz = p[((i + 1) % n) * 2 + 1];
@@ -238,10 +238,12 @@ totalEmissiveRadiance += skyRef(normal) * smoothstep(.3, .08, fRough);`);
         if (detail) box(P, (ax + bx) / 2, wallTop + 0.05, (az + bz) / 2, ux, uz, L + 0.1, 0.1, 0.35, COPING);
       }
       if (!detail) continue;
+      // yokuşta yukarı alınan isimli tabelayı alt kat balkonları kapatmasın
+      const isNamed = named.has(i), rise = isNamed ? this.w.ground(ax + dx * 0.5 + nx * 0.6, az + dz * 0.5 + nz * 0.6) - fb : 0;
       // balkonlar
       if (balc) {
         const bw = L / nb;
-        for (let fl = 1; fl < floors; fl++) for (let bay = 0; bay < nb; bay++) {
+        for (let fl = rise > 0.4 ? Math.ceil((rise + 4) / 3) : 1; fl < floors; fl++) for (let bay = 0; bay < nb; bay++) {
           if ((bay + seed) % 3 !== 1) continue;
           const t = (bay + 0.5) / nb, cx = ax + dx * t, cz = az + dz * t, y = fb + fl * 3, D = 1.25, wb = bw * 0.96;
           const ox = cx + nx * D / 2, oz = cz + nz * D / 2;
@@ -265,12 +267,12 @@ totalEmissiveRadiance += skyRef(normal) * smoothstep(.3, .08, fRough);`);
         }
       }
       // klima dış üniteleri
-      if (b.k === 'r' && floors >= 2 && hash(id * 5 + i) < 0.35) {
+      if (b.k === 'r' && floors >= 2 && !isNamed && hash(id * 5 + i) < 0.35) {
         const fl = 1 + Math.floor(hash(id + i * 3) * (floors - 1)), t = hash(id * 9 + i);
         box(P, ax + dx * t + nx * 0.25, fb + fl * 3 + 0.4, az + dz * t + nz * 0.25, ux, uz, 0.8, 0.55, 0.3, lin('#e8e8e4'));
       }
       // dükkan tabelası + tente
-      if (shop === 1 && L > 4) {
+      if (shop === 1 && L > 4 && !isNamed && this.w.ground(ax + dx * 0.5 + nx * 0.6, az + dz * 0.5 + nz * 0.6) < fb + 0.9) {
         const sw = Math.min(L * 0.85, 9), cx = ax + dx * 0.5, cz = az + dz * 0.5, y = fb + 3.05;
         const si = Math.floor(hash(id * 3 + i) * this.signs.cols * this.signs.rows);
         signQuad(S, cx + nx * 0.16, y, cz + nz * 0.16, ux, uz, nx, nz, sw, 0.85, si, this.signs);
@@ -309,34 +311,64 @@ totalEmissiveRadiance += skyRef(normal) * smoothstep(.3, .08, fRough);`);
     }
   }
 
+  // gece: pencereler ve dükkân tabelaları yanar
+  setNight(n) {
+    this.night.value = n; if (Math.abs(n - (this.nightSet ?? -1)) < 0.02) return; this.nightSet = n;
+    this.signMat.emissiveIntensity = 0.05 + n * 0.45; for (const m of this.poiSignCache.values()) m.emissiveIntensity = 0.08 + n * 0.55;
+  }
+  // isimli yerler: hangi binanın hangi duvarında? (rastgele tabelalar onların üstüne binmesin)
+  setPois(pois, styleFn) {
+    this.poiGrid = new Map();
+    for (const poi of pois) { const st = styleFn(poi); if (!st) continue; const k = Math.floor(poi.x / 40) + ',' + Math.floor(poi.z / 40); let a = this.poiGrid.get(k); if (!a) this.poiGrid.set(k, a = []); a.push(poi); }
+  }
+  wallOf(poi) {
+    let best = null, bd = 16;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const b of this.w.buildingsNear(poi.x + dx * 25, poi.z + dz * 25)) {
+      if (b.k === 'mt' || b.k === 'o') continue;
+      const p = b.p, n = p.length / 2;
+      for (let i = 0; i < n; i++) {
+        const ax = p[i * 2], az = p[i * 2 + 1], bx = p[((i + 1) % n) * 2], bz = p[((i + 1) % n) * 2 + 1], L = Math.hypot(bx - ax, bz - az);
+        if (L < 3) continue;
+        const [qx, qz] = closestOnSeg(poi.x, poi.z, ax, az, bx, bz), d = Math.hypot(qx - poi.x, qz - poi.z);
+        if (d < bd) { bd = d; best = { i, ax, az, t: Math.hypot(qx - ax, qz - az), ux: (bx - ax) / L, uz: (bz - az) / L, L, b }; }
+      }
+    }
+    return best;
+  }
+  namedWalls(b) {
+    const out = new Set(); if (!this.poiGrid) return out;
+    for (let gz = Math.floor((b.minz - 16) / 40); gz <= Math.floor((b.maxz + 16) / 40); gz++) for (let gx = Math.floor((b.minx - 16) / 40); gx <= Math.floor((b.maxx + 16) / 40); gx++)
+      for (const poi of this.poiGrid.get(gx + ',' + gz) || []) { if (poi.x < b.minx - 16 || poi.x > b.maxx + 16 || poi.z < b.minz - 16 || poi.z > b.maxz + 16) continue; const w = this.wallOf(poi); if (w && w.b === b) out.add(w.i); }
+    return out;
+  }
+
   // isimli POI tabelaları (yakın)
   poiSigns(pois, styleFn) {
-    const group = new THREE.Group();
+    const group = new THREE.Group(), used = new Map();
     for (const poi of pois) {
       const st = styleFn(poi); if (!st) continue;
-      let best = null, bd = 16;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) for (const b of this.w.buildingsNear(poi.x + dx * 25, poi.z + dz * 25)) {
-        if (b.k === 'mt') continue;
-        const p = b.p, n = p.length / 2;
-        for (let i = 0; i < n; i++) {
-          const ax = p[i * 2], az = p[i * 2 + 1], bx = p[((i + 1) % n) * 2], bz = p[((i + 1) % n) * 2 + 1], L = Math.hypot(bx - ax, bz - az);
-          if (L < 3) continue;
-          const [qx, qz] = closestOnSeg(poi.x, poi.z, ax, az, bx, bz), d = Math.hypot(qx - poi.x, qz - poi.z);
-          if (d < bd) { bd = d; best = { qx, qz, ux: (bx - ax) / L, uz: (bz - az) / L, L, b }; }
-        }
-      }
-      if (!best) continue;
+      const best = this.wallOf(poi); if (!best) continue;
+      const w = Math.min(st.brand ? 6.4 : 5.2, best.L * 0.9), h = w / 4;
+      // tabela duvardan taşmasın, aynı duvardaki başka tabelanın üstüne binmesin
+      const lo = Math.min(w / 2 + 0.15, best.L / 2), hi = best.L - lo, key0 = best.b.id + ':' + best.i;
+      const taken = used.get(key0) || []; if (!taken.length) used.set(key0, taken);
+      const t0 = Math.max(lo, Math.min(hi, best.t)); let t = null;
+      for (let k = 0; k < 24 && t === null; k++) { const c = t0 + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * 0.8; if (c >= lo - 1e-6 && c <= hi + 1e-6 && taken.every((q) => Math.abs(q.t - c) > (q.w + w) / 2 + 0.3)) t = c; }
+      if (t === null) continue;
+      taken.push({ t, w });
       const key = poi.n + '|' + st.bg;
       let mat = this.poiSignCache.get(key);
       if (!mat) {
         const c = textCanvas(st.label, { w: 512, h: 128, bg: st.bg, fg: st.fg, border: st.border, sub: st.sub });
-        const t = canvasTex(c); mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#fff', emissiveIntensity: 0.08, roughness: 0.4 });
+        const t = canvasTex(c); mat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#fff', emissiveIntensity: 0.08 + this.night.value * 0.55, roughness: 0.4 });
         this.poiSignCache.set(key, mat);
       }
-      const w = Math.min(st.brand ? 6.4 : 5.2, best.L * 0.9), h = w / 4;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
       const nx = -best.uz, nz = best.ux;
-      m.position.set(best.qx + nx * 0.25, best.b.base + 0.6 + 3 - h / 2 - 0.05, best.qz + nz * 0.25);
+      const qx = best.ax + best.ux * t, qz = best.az + best.uz * t;
+      // yokuşta zemin dükkan katından yüksekse tabela toprağa gömülmesin
+      const gy = this.w.ground(qx + nx * 0.6, qz + nz * 0.6), y = Math.max(best.b.base + 0.6 + 3 - h / 2 - 0.05, Math.min(gy + 2.2 + h / 2, best.b.top - h / 2 - 0.1));
+      m.position.set(qx + nx * 0.25, y, qz + nz * 0.25);
       m.rotation.y = Math.atan2(nx, nz);
       group.add(m);
       if (st.brand) { // ışıklı kutu çerçevesi

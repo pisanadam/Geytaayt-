@@ -120,6 +120,7 @@ function signStyle(p) {
   if (p.k === 'bank') return { bg: '#0d3b66', fg: '#fff', label: p.n };
   return { bg: '#222', fg: '#ffd84a', label: p.n };
 }
+buildings.setPois(world.pois, signStyle);
 const poiByChunk = new Map();
 for (const p of world.pois) { const [cx, cz] = world.chunkOf(p.x, p.z); const k = world.ckey(cx, cz); let a = poiByChunk.get(k); if (!a) poiByChunk.set(k, a = []); a.push(p); }
 
@@ -1007,7 +1008,7 @@ function render(dt) {
   updateCamera(dt);
   const env = sky.update(gameMin, camera, player, dt, weather);
   buildings.skyHor.value.setRGB(0.95, 1 - env.warm * 0.3, 1.05 - env.warm * 0.55).multiplyScalar(0.05 + env.day * 1.15); buildings.skyZen.value.setRGB(0.3, 0.52, 0.95).multiplyScalar(0.04 + env.day);
-  buildings.night.value = env.night; props.setNight(env.night); traffic.night = env.night;
+  buildings.setNight(env.night); props.setNight(env.night); traffic.night = env.night;
   headMat.emissiveIntensity = 0.2 + env.night * 4 + (headlights ? 3 : 0);
   terrain.shared.uWet.value = clamp((weather - 0.6) * 2.5, 0, 0.8);
   if (AQ.shadowSkip) renderer.shadowMap.needsUpdate = (AQ.frame & 1) === 0;

@@ -41,12 +41,14 @@ export function makePost(renderer, scene, camera, Q) {
     ao = new GTAOPass(scene, camera, Math.ceil(size.x / 2), Math.ceil(size.y / 2));
     const aoSize = ao.setSize.bind(ao); ao.setSize = (w, h) => aoSize(Math.ceil(w / 2), Math.ceil(h / 2));
     ao.output = GTAOPass.OUTPUT.Default;
-    ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 2.5, scale: 1.2, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
+    ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 0.8, scale: 1.2, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 8 });
-    ao.blendIntensity = 0.9;
+    ao.blendIntensity = 0.8; // kalınlık fazla olunca yolun hafif kıvrımlarında koyu şeritler çıkıyordu
     composer.addPass(ao);
   }
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.1, 0.35, 2.0);
+  // güneş diski gibi çok parlak noktalar bütün ekranı beyaz pusa boğmasın
+  const hp = bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'min( texture2D( tDiffuse, vUv ), vec4( 5.0 ) )');
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
@@ -60,9 +62,9 @@ export function makePost(renderer, scene, camera, Q) {
     setSize(w, h) { composer.setSize(w, h); },
     render(dt, env) {
       grade.uniforms.uTime.value += dt;
-      // gündüz parlama neredeyse görünmez: geçişi atla (ultra hariç)
-      bloom.enabled = !this.noBloom && (Q.ao && Q.pr >= 2 ? true : env.night > 0.06);
-      bloom.strength = 0.08 + env.night * 0.32;
+      // gündüz parlama neredeyse görünmez: geçişi atla (açıkken bütün gökyüzü taşıp pus yapıyordu)
+      bloom.enabled = !this.noBloom && env.night > 0.06;
+      bloom.strength = 0.08 + env.night * 0.2;
       bloom.threshold = 2.2 - env.night * 1.2;
       grade.uniforms.uTint.value.set(1.02 + env.warm * 0.04, 1.0, 0.97 - env.warm * 0.04 + env.night * 0.06);
       composer.render(dt);

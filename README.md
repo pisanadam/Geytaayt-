@@ -3,10 +3,12 @@
 **Keçiören ilçesinin tamamı** (Etlik'ten Bağlum'a, Kalaba'dan Ovacık'a ~14 × 27 km) gerçek harita ve yükseklik verisiyle kurulmuş, özgün bir 3D açık dünya oyunu. Tarayıcıda çalışır (Three.js, kurulum gerektirmez).
 
 ## Dünya
-- **Tüm ilçe:** 25.500+ bina, 8.200+ cadde/sokak, parklar, dereler, 63 mahalle adı → OpenStreetMap
+- **Tüm ilçe:** 25.500+ bina, 8.200+ cadde/sokak, parklar, dereler, 62 mahallenin sınırı ve adı → OpenStreetMap
 - **Gerçek yükseklik:** SRTM, 15 m ızgara (839–1492 m). Yokuşlar yerli yerinde; arabalar yokuşta yavaşlar, inişte hızlanır
 - **Akışlı yükleme:** 2 km'lik veri karoları, 250 m'lik görüntü parçaları, yakın/uzak ayrıntı seviyeleri (LOD)
-- **Yer işaretleri:** FTZ AVM (başlangıç noktası), diğer AVM'ler, camiler (kubbe + minare + şerefe), okullar, hastaneler
+- **Mahalleler:** Şenlik Mahallesi başta olmak üzere hepsi haritada çizili; sokaklarda "ŞENLİK MAH." gibi tabelalar, mahalleye girince ekranda adı, büyük haritada arama ve "Buraya git"
+- **M4 metrosu:** Meteoroloji, Belediye, Mecidiye, Kuyubaşı, Dutluk, Şehitler; gerçek hat ve girişler
+- **Yer işaretleri:** Şenlik / Dutluk metrosu ve FTZ AVM (açılışta seçilir), diğer AVM'ler, camiler (kubbe + minare + şerefe), okullar, hastaneler
 - **Parodi mağazalar:** BİM → **BİN**, A101 → **A102**, Şok → **ŞAK**, Migros → Migroz, CarrefourSA → KarfurSA, Starbucks → Yıldızbaks, Domino's → Dominoz …
 - Bina yükseklikleri OSM kat bilgisinden, yoksa bina türü/alanı/ana yola yakınlıktan tahmin edilir
 
@@ -29,9 +31,13 @@
 - `?q=low|medium|high|ultra` kaliteyi zorlar, `?debug` gölgelendirici hata denetimini açar
 
 ## Oynanış
-Trafik ve yayalar, araca binme (sahibi pek sevinmez), görevler, GPS rotası, mini harita, büyük harita (tıkla → GPS hedefi), sokak adı + mahalle + rakım göstergesi, farlar, korna, dokunmatik kontroller.
+Trafik ve yayalar, araca binme (sahibi pek sevinmez), GPS rotası, mini harita, büyük harita (tıkla → GPS ya da oraya git), sokak adı + mahalle + rakım göstergesi, farlar, korna, dokunmatik kontroller.
 
-**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca bin/in · **M** harita · **H** korna · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava · **O** tam ekran (sağ üstteki düğme de var)
+- **Görevler:** haritada ve sokakta simgeyle görünen kişilerden alınır: teslimat, taksi, yarış, toplama, metro işi. Hedefin üstünde ışık sütunu, ekranda yön oku ve uzaklık, haritada rota vardır. Para ve biten görev sayısı tarayıcıda saklanır
+- **Metro:** mavi **M** girişinden inilir (₺20), peronda beklenir, açık kapıdan yürüyerek ya da F ile binilir. Trendeyken Boşluk / ATLA sonraki durağa geçer; peronun ucundaki merdivenden yeryüzüne çıkılır
+- **Telefon:** harita solda üstte, joystick solda altta; düğmeler duruma göre değişir (yaya, araç, peron, tren)
+
+**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca/metroya bin, in, görev al · **X** görevi iptal et · **M** harita · **H** korna · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava · **O** tam ekran (sağ üstteki düğme de var)
 
 ## Çalıştırmak
 ```
@@ -43,7 +49,7 @@ cd game && python3 -m http.server 8000
 `node tools/build_single.mjs` → `dist/gecioren.html` (~5 MB). Tüm kod ve gzip'li harita verisi içine gömülüdür; sunucu gerekmez, çift tıklayınca tarayıcıda açılır. (Node 18+ ve ilk seferde esbuild'i indirmek için npm erişimi gerekir.)
 
 ## Haritayı yeniden üretmek
-`tools/build_world.py <osm_karoları_klasörü> <dem_klasörü> <sınır.geojson>` OSM karolarını (api.openstreetmap.org `map?bbox=`), Terrarium yükseklik karolarını (`elevation-tiles-prod`, zoom 13) ve Keçiören sınırını (Nominatim, ilişki 1811393) okuyup `game/data/` klasörünü üretir.
+`tools/build_world.py <osm_karoları_klasörü> <dem_klasörü> <sınır.geojson>` OSM karolarını (api.openstreetmap.org `map?bbox=`), Terrarium yükseklik karolarını (`elevation-tiles-prod`, zoom 13) ve Keçiören sınırını (Nominatim, ilişki 1811393) okuyup `game/data/` klasörünü üretir (bina karoları, yollar, alanlar, yükseklik; `meta.json` içinde mahalle sınırları ve metro hattı).
 
 Harita verisi © OpenStreetMap katkıcıları (ODbL). Yükseklik: AWS Terrain Tiles / SRTM. Three.js MIT lisanslıdır.
 Mağaza adları parodidir; gerçek markalarla bağlantısı yoktur.
