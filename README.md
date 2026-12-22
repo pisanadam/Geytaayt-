@@ -38,8 +38,9 @@
 - Yakalanınca en yakın gerçek karakola götürülür, ceza ödersin. Can (haritanın altındaki yay) biterse en yakın hastaneye kaldırılırsın
 
 ## Ses
-- Hazır ses dosyası yoktur; hepsi oyunda sentezlenir: devir ve vitese göre değişen motor (benzinli/dizel), lastik, rüzgâr, korna, çarpma, kapı, marş, zemine göre ayak sesi, şehir/gece ortamı, kuş, cırcır böceği, metro (ray, fren, kapı, anons)
-- İnsanlar Türkçe hece yapısına göre üretilen yapay bir sesle konuşur. Sesler yöne ve uzaklığa göre duyulur
+- Efektler oyunda sentezlenir, hazır efekt dosyası yoktur: devir ve vitese göre değişen motor (benzinli/dizel), lastik, rüzgâr, korna, çarpma, kapı, marş, zemine göre ayak sesi, şehir/gece ortamı, kuş, cırcır böceği, metro (ray, fren, kapı, anons)
+- **Konuşmalar kayıtlıdır:** 878 söz, 11 ayrı ses (iki adam, iki kadın, dede, nine, iki çocuk, iki polis, metro anonsu). Kişi kendi sesiyle konuşur; ağzı kayda göre açılır, baloncuk söz bitince kapanır, yanındaki karşılık verir. Polis arabası ve helikopter megafondan seslenir, görev verenler işi kendi sesleriyle anlatır, uğultu da bu kayıtlardan karıştırılmıştır
+- Kayıtlar oyun başladıktan sonra arka planda yüklenir (~4 MB, ses kapalıysa hiç yüklenmez); yalnız çalınacak söz çözülür. Yüklenene kadar sözleri sentez ses okur. Sesler yöne ve uzaklığa göre duyulur
 - **N** ya da hoparlör düğmesiyle kapatılır; seçim hatırlanır
 
 ## Performans
@@ -66,7 +67,7 @@ cd game && python3 -m http.server 8000
 ```
 
 ## Tek HTML dosyası
-`node tools/build_single.mjs` → `dist/gecioren.html` (~8 MB). Tüm kod ve gzip'li harita verisi içine gömülüdür; sunucu gerekmez, çift tıklayınca tarayıcıda açılır. (Node 18+ ve ilk seferde esbuild'i indirmek için npm erişimi gerekir.)
+`node tools/build_single.mjs` → `dist/gecioren.html` (~14 MB). Tüm kod ve gzip'li harita verisi içine gömülüdür; sunucu gerekmez, çift tıklayınca tarayıcıda açılır. (Node 18+ ve ilk seferde esbuild'i indirmek için npm erişimi gerekir.)
 
 ## Haritayı yeniden üretmek
 `tools/build_world.py <osm_karoları_klasörü> <dem_klasörü> <sınır.geojson>` OSM karolarını (api.openstreetmap.org `map?bbox=`), Terrarium yükseklik karolarını (`elevation-tiles-prod`, zoom 13) ve Keçiören sınırını (Nominatim, ilişki 1811393) okuyup `game/data/` klasörünü üretir (bina karoları, yollar, alanlar, yükseklik; `meta.json` içinde mahalle sınırları ve metro hattı).
@@ -74,5 +75,13 @@ cd game && python3 -m http.server 8000
 ## İnsanları yeniden üretmek
 `tools/build_people.py <makehuman/data> <sistem_paketi_klasörü> <ek_paketler_klasörü>` MakeHuman'ın bedenini, yüz/yaş hedeflerini, kıyafet, saç ve derilerini okuyup parçalı, üç ayrıntı seviyeli `game/data/insan.txt` ile `insan.webp` dosyalarını üretir. `tools/fit_gait.mjs` yürüyüş ölçülerini (`game/js/motion.js` içindeki `GP`) insan verisine oturtur.
 
+## Konuşmaları yeniden kaydetmek
+Bütün sözler `game/js/lines.js` içindedir.
+1. `node tools/voices_plan.mjs plan.json` hangi sesin hangi sözleri hangi tonda okuyacağını yazar (48 parti, ~22 bin harf)
+2. Her parti [Speko](https://speko.com) üzerinden `google-tts:gemini-3.8-flash-lite-tts` modeline okutulur (1000 harf $0,011; tamamı ~$0,25) ve `<klasör>/<parti>.wav` olarak kaydedilir
+3. `python3 tools/build_voices.py plan.json <klasör>` sözleri yerel Whisper'ın kelime zamanlarıyla keser, düzeyini eşitler, `game/data/sesler.mp3` ve `sesler.json` dosyalarını üretir (`--rapor` yalnız denetler)
+
+Oyun çalışırken hiçbir konuşma hizmetine bağlanmaz.
+
 İnsan bedeni, kıyafet, saç ve deriler: MakeHuman topluluğu (CC0). Hareketler bu proje için yazıldı. Harita verisi © OpenStreetMap katkıcıları (ODbL). Yükseklik: AWS Terrain Tiles / SRTM. Three.js MIT lisanslıdır.
-Mağaza adları parodidir; gerçek markalarla bağlantısı yoktur.
+Konuşmalar yapay zekâ ile seslendirildi, gerçek kişilerin sesi değildir. Mağaza adları parodidir; gerçek markalarla bağlantısı yoktur.

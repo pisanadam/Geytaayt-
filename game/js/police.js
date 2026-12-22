@@ -3,22 +3,11 @@
 import * as THREE from 'three';
 import { clamp, angDiff } from './world.js';
 import { policeFlash, glowTex } from './vehicles.js';
+import { SAY, carCall } from './lines.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a), hyp = Math.hypot;
 // suç: [en az kaç yıldız, eklenen, aynı suçun yeniden sayılması için geçecek süre (sn)]
 const CRIME = { cal: [1, 0.6, 2], park: [0, 0.4, 2], carp: [1, 0.55, 1.6], vur: [0, 0.4, 0.3], devir: [1, 0.3, 0.3], polisvur: [2, 0.6, 0.6], poliscarp: [3, 0.7, 1.6], polisaraba: [3, 0.5, 2], tampon: [1, 0.35, 1.4], kaza: [0, 0.2, 2.5] };
-const SAY = {
-  stop: ['Dur, polis!', 'Polis! Olduğun yerde kal!', 'Kaçma, dur!', 'Dur dedim sana!'],
-  chase: ['Nereye kaçıyorsun lan?', 'Teslim ol, etrafın sarıldı!', 'Merkez, şüpheli yaya kaçıyor!', 'Kaçamazsın!', 'Şu tarafa döndü!'],
-  car: ['Sağa çek! Sağa çek!', '{A}, sağa çek!', 'Aracı durdur, motoru kapat!', 'Merkez, takipteyiz, destek gönderin!', '{A}, son uyarı!'],
-  lost: ['Nereye kayboldu bu?', 'Sokağın arkasına bakın!', 'İzini kaybettik merkez.', 'Buralarda bir yerde olmalı.'],
-  bust: ['Yakaladım seni!', 'Kımıldama, ellerini kaldır!', 'Oyun bitti, yürü bakalım karakola!'],
-  hit: ['Polise vurmak ha?! Bittin sen!', 'Ulan sen kime vurdun!', 'Destek gönderin, şüpheli saldırgan!'],
-  air: ['Şüpheliyi gördük, takipteyiz!', 'Havadan görüyoruz, kaçacak yerin yok!'],
-};
-const COLN = { '#f2f2f2': 'Beyaz', '#e9e9e9': 'Beyaz', '#141518': 'Siyah', '#1d1e22': 'Siyah', '#7d8187': 'Gri', '#a9adb2': 'Gri', '#c3c6c9': 'Gümüş', '#6b1218': 'Bordo', '#7a1018': 'Bordo', '#1c3a6e': 'Lacivert', '#2f4a3c': 'Yeşil', '#b9a27a': 'Bej', '#4a2a3a': 'Mor', '#2a5d7a': 'Mavi', '#8a8f6a': 'Haki', '#b5341f': 'Kırmızı', '#f3c316': 'Sarı', '#2d5fa8': 'Mavi' };
-const TYPEN = { sedan: 'araba', hatch: 'araba', suv: 'cip', van: 'minibüs', bus: 'otobüs', taxi: 'taksi', police: 'polis arabası' };
-
 export class Police {
   // api: { player, collide(v), visible(x,y,z,r), snd(), say(kişi, metin, sn), sfx(ad, ayar), changed(yıldız, eski), clear(), bust(), popped() }
   constructor(world, scene, Q, traffic, peds, api) {
@@ -45,7 +34,7 @@ export class Police {
   }
   enlist(p, u) { if (p.spot) this.peds.leaveSpot(p); p.mode = 'duty'; p.duty = 'chase'; p.u = u; p.lead = null; p.react = p.hold = p.cower = 0; p.call = false; p.path = null; p.pathT = 0; p.hp = 4; if (!u) this.walkers.add(p); }
   active() { let n = 0; for (const u of this.units) if (u.mode !== 'leave' && u.mode !== 'block') n++; return n; }
-  add(v) { v.unit = true; v.setSiren(true); const u = { v, mode: 'chase', path: null, pi: 0, pathT: 0, see: false, stuck: 0, rev: 0, ghost: 0, far: 0, wait: 0, crew: [], t: 0, vp: { x: v.x, y: v.y, z: v.z, look: { sy: 1 }, an: { name: '' }, seed: Math.random(), voice: { p: rnd(100, 128), f: 1 } } }; this.units.push(u); return u; }
+  add(v) { v.unit = true; v.setSiren(true); const u = { v, mode: 'chase', path: null, pi: 0, pathT: 0, see: false, stuck: 0, rev: 0, ghost: 0, far: 0, wait: 0, crew: [], t: 0, vp: { x: v.x, y: v.y, z: v.z, look: { sy: 1 }, an: { name: '' }, seed: Math.random(), act: 'c1', rate: rnd(0.95, 1.05), mega: true, voice: { p: rnd(100, 128), f: 1 } } }; this.units.push(u); return u; }
   // ---------- görüş ----------
   los(ax, az, bx, bz) { const w = this.w, d = hyp(bx - ax, bz - az), n = Math.ceil(d / 3.5); for (let i = 1; i < n; i++) if (w.insideBuilding(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return false; return true; }
   look() {
@@ -103,7 +92,7 @@ export class Police {
     if (this.peds.list.filter((p) => p.mode === 'duty').length < 8) for (const s of [1, -1]) { const o = v.T.W / 2 + 0.7, x = v.x + fz * o * s, z = v.z - fx * o * s; if (this.w.insideBuilding(x, z)) continue; const p = this.peds.person('cop', x, z, v.heading, 'run'); this.enlist(p, u); u.crew.push(p); }
     this.api.snd()?.at('door_o', v.x, v.z, { vol: 0.7 }); if (u.crew[0]) this.shout(u.crew[0], 'stop');
   }
-  shout(p, k) { if (p.say > 0.5) return; const V = this.api.player.vehicle, A = V ? `${COLN[V.color] || 'Hey'} ${TYPEN[V.type] || 'araba'}` : 'Hey sen'; this.api.say(p, pick(SAY[k]).replace('{A}', A), 1.9); }
+  shout(p, k) { if (p.say > 0.5) return; const V = this.api.player.vehicle; let t = pick(SAY[k]); if (t.startsWith('{A}, ')) { const c = V ? carCall(V.color, V.type) : 'Hey sen,', r = t[5].toLocaleUpperCase('tr') + t.slice(6), X = this.api.snd()?.vox; t = X?.ready && !X.has(p.act, c) ? r : [c, r]; } this.api.say(p, t, 1.9); }
   updateUnit(u, dt) {
     const v = u.v, P = this.api.player, V = P.vehicle, pv = V ? hyp(V.vx, V.vz) : 0, d = hyp(v.x - P.x, v.z - P.z); u.d = d; u.crew = u.crew.filter((p) => !p.gone);
     if (v === V || !this.tr.list.includes(v)) { this.units.splice(this.units.indexOf(u), 1); v.unit = false; for (const p of u.crew) { p.u = null; this.walkers.add(p); } return; }
@@ -189,7 +178,7 @@ export class Police {
     this.spawnT -= dt; if (this.spawnT <= 0) { this.spawnT = this.active() < Math.min(this.max, this.stars) ? 1.2 : 3; if (this.active() < Math.min(this.max, this.stars)) { if (this.spawnUnit()) this.spawnT = rnd(2, 4); } }
     this.hold = null; for (const u of [...this.units]) this.updateUnit(u, dt); this.updateHeli(dt); this.checkSpikes();
     this.blockT -= dt; if (this.blockT <= 0) { this.blockT = 1.5; const V = P.vehicle; if (this.stars >= 3 && V && hyp(V.vx, V.vz) > 9 && !this.units.some((u) => u.mode === 'block')) { if (this.roadblock()) this.blockT = rnd(28, 45) - this.stars * 3; } }
-    this.sayT -= dt; if (this.sayT <= 0) { this.sayT = rnd(4, 7.5); const c = this.peds.list.filter((p) => p.mode === 'duty' && p.duty === 'chase' && p.knock <= 0 && hyp(p.x - P.x, p.z - P.z) < 34), u = this.units.filter((q) => q.mode === 'chase' && q.d < 45); if (this.seen && c.length) this.shout(pick(c), Math.random() < 0.4 ? 'stop' : 'chase'); else if (this.seen && u.length) { this.shout(pick(u).vp, P.vehicle ? 'car' : 'stop'); if (Math.random() < 0.4) this.api.sfx('telsiz', { vol: 0.12 }); } else if (!this.seen && c.length && this.lost > 3) this.shout(pick(c), 'lost'); }
+    this.sayT -= dt; if (this.sayT <= 0) { this.sayT = rnd(4, 7.5); const H = this.heli; if (H.see && this.seen && Math.random() < 0.3) return this.shout(Object.assign(this.hv ??= { act: 'c2', mega: true, look: { sy: 1 }, an: { name: '' } }, { x: H.x, y: H.y, z: H.z, say: 0 }), 'air'); const c = this.peds.list.filter((p) => p.mode === 'duty' && p.duty === 'chase' && p.knock <= 0 && hyp(p.x - P.x, p.z - P.z) < 34), u = this.units.filter((q) => q.mode === 'chase' && q.d < 45); if (this.seen && c.length) this.shout(pick(c), Math.random() < 0.4 ? 'stop' : 'chase'); else if (this.seen && u.length) { this.shout(pick(u).vp, P.vehicle ? 'car' : 'stop'); if (Math.random() < 0.4) this.api.sfx('telsiz', { vol: 0.12 }); } else if (!this.seen && c.length && this.lost > 3) this.shout(pick(c), 'lost'); }
   }
   // kişilerin güncellemesinden sonra çağrılır: polis elini uzatacak kadar yakınsa yakalanma dolar
   after(dt) {

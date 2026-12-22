@@ -95,7 +95,7 @@ export class Missions {
   start(g) {
     const m = this.build(g); if (!m) { this.api.toast('Şu an iş yok,\nbiraz sonra uğra', 1.8); g.armed = false; return false; }
     this.cur = m; m.kind = g.type; m.giver = g.name; m.left = m.time;
-    this.api.toast(`${KIND[g.type].t.toLocaleUpperCase('tr')}\n${m.intro || g.name}`, 2.4); this.api.sfx('al');
+    this.api.toast(`${KIND[g.type].t.toLocaleUpperCase('tr')}\n${m.intro || g.name}`, 2.4); this.api.sfx('al'); this.api.say(g.name, g, g.type === 'taksi');
     this.freeGiver(g); this.show(false); this.mark(); this.routeVer++;
     return true;
   }
@@ -171,7 +171,7 @@ export class Missions {
         g.p.visible = d < 130; g.p.children[0].castShadow = d < 60;
         if (!g.armed) { if (d > 12) g.armed = true; continue; }
         if (this.quiet > 0 || d > (v ? 7 : 2.4) || (v && Math.abs(v.speed) > 3.5)) continue;
-        if ((g.type === 'taksi' || g.type === 'yaris') && !v) { g.armed = false; this.api.toast(g.type === 'taksi' ? `${g.name}:\n“Araban varsa beni götürür müsün?”` : `${g.name}:\n“Arabanla gel de yarışalım!”`, 2.2); continue; }
+        if ((g.type === 'taksi' || g.type === 'yaris') && !v) { g.armed = false; this.api.say(g.name, g, false, ASK[g.type]); this.api.toast(g.type === 'taksi' ? `${g.name}:\n“${ASK.taksi}”` : `${g.name}:\n“${ASK.yaris}”`, 2.2); continue; }
         if (this.start(g)) return;
       }
       return;

@@ -2,6 +2,7 @@
 // Dinleyici kameradır; uzak sesler kısılır, boğuklaşır ve sağa/sola kayar. Kayıtlı ses dosyası yoktur.
 import { synthLib } from './synth.js';
 import { voiceLib } from './voice.js';
+import { Voices, mouthAt } from './voices.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a);
 const BUS = { eng: 0.62, sfx: 0.85, amb: 0.6, voice: 1.0, ui: 0.5 };
@@ -31,7 +32,7 @@ class Engine {
 export class Sound {
   // lines: kalabalık uğultusunda kullanılacak cümleler
   constructor({ low = false, muted = false, lines = [] } = {}) {
-    this.low = low; this.muted = muted; this.raw = {}; this.buf = {}; this.ctx = null; this.live = 0; this.max = low ? 14 : 26; this.L = { x: 0, z: 0, rx: 1, rz: 0, vx: 0, vz: 0 }; this.talk = []; this.wait = new Map(); this.id = 0; this.tickT = 0; this.birdT = 4; this.hornT = 12; this.dogT = 25; this.clackS = 0; this.rpm = 850; this.gear = 0; this.shift = 0; this.cars = []; this.under = 0; this.lines = lines; this.ready = false; this.err = '';
+    this.low = low; this.muted = muted; this.raw = {}; this.buf = {}; this.ctx = null; this.live = 0; this.max = low ? 14 : 26; this.L = { x: 0, z: 0, rx: 1, rz: 0, vx: 0, vz: 0 }; this.talk = []; this.wait = new Map(); this.id = 0; this.tickT = 0; this.birdT = 4; this.hornT = 12; this.dogT = 25; this.clackS = 0; this.rpm = 850; this.gear = 0; this.shift = 0; this.cars = []; this.under = 0; this.lines = lines; this.ready = false; this.err = ''; this.vox = new Voices(low);
     this.spawnWorker();
   }
   // ---------- üretim ----------
@@ -52,7 +53,7 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
   has(k, i) { return !!(this.raw[k]?.[i] || this.buf[k]?.[i]); }
   // yükleme ekranında ve oyunda çağrılır; Worker çalışıyorsa hiçbir şey yapmaz
   pump(ms = 6) { if (!this.jobs) return; const t = performance.now(); while (this.jobs.length && performance.now() - t < ms) { const [k, i, f] = this.jobs.shift(); this.put(k, i, f()); } if (!this.jobs.length) this.ready = true; }
-  put(k, i, a) { if (this.ctx) (this.buf[k] ??= [])[i] = this.toBuf(a, k); else (this.raw[k] ??= [])[i] = a; if (this.ctx && k.startsWith('ir_')) this.reverb(); }
+  put(k, i, a) { if (this.buf[k]?.[0]?.rec) return; if (this.ctx) (this.buf[k] ??= [])[i] = this.toBuf(a, k); else (this.raw[k] ??= [])[i] = a; if (this.ctx && k.startsWith('ir_')) this.reverb(); }
   toBuf(a, k) {
     // yankı tamponu bağlamla aynı örnekleme hızında olmak zorunda (diğer sesleri tarayıcı kendi çevirir)
     if (k.startsWith('ir_')) { const r = 32000 / this.ctx.sampleRate, n = Math.floor(a.length / r) - 1, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), o = b.getChannelData(0); for (let i = 0; i < n; i++) { const p = i * r, j = Math.floor(p); o[i] = a[j] + (a[j + 1] - a[j]) * (p - j); } return b; }
@@ -68,7 +69,7 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
       this.master = c.createGain(); this.master.gain.value = 0; const comp = this.comp = c.createDynamicsCompressor(); comp.threshold.value = -13; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.18; this.out = c.createGain(); this.out.gain.value = 0.8; this.master.connect(comp); comp.connect(this.out); this.out.connect(c.destination); this.master.gain.setTargetAtTime(1, c.currentTime + 0.05, 0.25);
       this.bus = {}; for (const k in BUS) { const g = this.bus[k] = c.createGain(); g.gain.value = BUS[k]; g.connect(this.master); }
       this.hallIn = c.createGain(); this.hallIn.gain.value = 0; this.bus.sfx.connect(this.hallIn); this.bus.voice.connect(this.hallIn); this.strIn = c.createGain(); this.strIn.gain.value = 0.32; this.bus.sfx.connect(this.strIn); this.bus.voice.connect(this.strIn);
-      const raw = this.raw; this.raw = {}; for (const k in raw) this.buf[k] = raw[k].map((a) => a && this.toBuf(a, k)); this.reverb();
+      const raw = this.raw; this.raw = {}; for (const k in raw) this.buf[k] = raw[k].map((a) => a && this.toBuf(a, k)); this.reverb(); this.recLoops();
       const L = (n, b) => new Loop(this, n, b); this.lp = { cityL: L('city', 'amb'), cityR: L('city', 'amb'), nightL: L('night', 'amb'), nightR: L('night', 'amb'), mur: L('murmur', 'amb'), mur2: L('murmur2', 'amb'), wind: L('wind', 'amb'), cricket: L('cricket', 'amb'), roll: L('roll', 'eng'), skid: L('skid', 'sfx'), ray: L('ray', 'sfx'), whine: L('whine', 'sfx'), squeal: L('squeal', 'sfx') };
     } catch (e) { this.err = String(e); this.ctx = null; }
   }
@@ -76,7 +77,7 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
     const c = this.ctx, mk = (k, from, gain) => { const b = this.buf[k]?.[0]; if (!b || this['cv_' + k]) return; const v = c.createConvolver(); v.normalize = true; v.buffer = b; const g = c.createGain(); g.gain.value = gain; from.connect(v); v.connect(g); g.connect(this.master); this['cv_' + k] = v; };
     if (!this.low) mk('ir_street', this.strIn, 0.45); if (this.under || !this.low) mk('ir_hall', this.hallIn, 0.9);
   }
-  setMuted(m) { this.muted = m; const c = this.ctx; if (!c) { if (!m) this.unlock(); return; } if (m) { this.master.gain.setTargetAtTime(0, c.currentTime, 0.04); setTimeout(() => { if (this.muted) c.suspend?.()?.catch?.(() => {}); }, 260); } else { c.resume?.()?.catch?.(() => {}); this.master.gain.setTargetAtTime(1, c.currentTime + 0.02, 0.08); } }
+  setMuted(m) { this.muted = m; const c = this.ctx; if (!m && this.want) setTimeout(() => this.loadVoices(), 200); if (!c) { if (!m) this.unlock(); return; } if (m) { this.master.gain.setTargetAtTime(0, c.currentTime, 0.04); setTimeout(() => { if (this.muted) c.suspend?.()?.catch?.(() => {}); }, 260); } else { c.resume?.()?.catch?.(() => {}); this.master.gain.setTargetAtTime(1, c.currentTime + 0.02, 0.08); } }
   hidden(h) { const c = this.ctx; if (!c || this.muted) return; (h ? c.suspend?.() : c.resume?.())?.catch?.(() => {}); }
   get on() { return !!this.ctx && !this.muted && this.ctx.state === 'running'; }
   panner(p) { const c = this.ctx; if (!c.createStereoPanner) return c.createGain(); const n = c.createStereoPanner(); n.pan.value = clamp(p, -1, 1); return n; }
@@ -84,10 +85,10 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
   listen(x, z, fx, fz, dt) { if (!Number.isFinite(x + z + fx + fz)) return; const L = this.L; if (dt > 0) { const k = Math.min(1, dt * 6), vx = (x - L.x) / dt, vz = (z - L.z) / dt; if (Math.hypot(vx, vz) < 90) { L.vx += (vx - L.vx) * k; L.vz += (vz - L.vz) * k; } } L.x = x; L.z = z; const l = Math.hypot(fx, fz) || 1; L.rx = -fz / l; L.rz = fx / l; }
   spat(x, z, ref = 7) { const L = this.L, dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz) || 0.01; return { d, g: ref / (ref + Math.max(0, d - ref) * 1.25) * clamp((130 - d) / 40, 0, 1), pan: (dx * L.rx + dz * L.rz) / d * 0.85 * Math.min(1, d / 5), lp: clamp(15000 * Math.exp(-d / 42), 700, 15000) }; }
   // ---------- tek seslik ----------
-  one(b, { vol = 1, rate = 1, pan = 0, lp = 0, bus = 'sfx', delay = 0, dur = 0, loop = false, keep = false } = {}) {
+  one(b, { vol = 1, rate = 1, pan = 0, lp = 0, hp = 0, bus = 'sfx', delay = 0, dur = 0, loop = false, keep = false } = {}) {
     const c = this.ctx; if (!b || !this.on || (this.live >= this.max && !keep) || !(vol > 0.003) || !Number.isFinite(vol + rate + pan + lp)) return null;
-    const s = c.createBufferSource(), g = c.createGain(), p = this.panner(pan), t = c.currentTime + delay; s.buffer = b; s.loop = loop; s.playbackRate.value = rate; g.gain.value = vol; let f = null; if (lp && lp < 9000) { f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; s.connect(f); f.connect(g); } else s.connect(g);
-    g.connect(p); p.connect(this.bus[bus]); this.live++; s.onended = () => { this.live--; s.disconnect(); f?.disconnect(); g.disconnect(); p.disconnect(); }; if (dur) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.setValueAtTime(vol, t + dur - 0.05); g.gain.linearRampToValueAtTime(0, t + dur); } s.start(t); if (dur) s.stop(t + dur + 0.02); return { s, g, p, f };
+    const s = c.createBufferSource(), g = c.createGain(), p = this.panner(pan), t = c.currentTime + delay; s.buffer = b; s.loop = loop; s.playbackRate.value = rate; g.gain.value = vol; let f = null, h = null, last = s; if (hp) { h = c.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = hp; h.Q.value = 1.4; last.connect(h); last = h; } if (lp && lp < 9000) { f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; last.connect(f); last = f; } last.connect(g);
+    g.connect(p); p.connect(this.bus[bus]); this.live++; s.onended = () => { this.live--; s.disconnect(); h?.disconnect(); f?.disconnect(); g.disconnect(); p.disconnect(); }; if (dur) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.setValueAtTime(vol, t + dur - 0.05); g.gain.linearRampToValueAtTime(0, t + dur); } s.start(t); if (dur) s.stop(t + dur + 0.02); return { s, g, p, f };
   }
   play(k, o) { return this.on ? this.one(this.get(k), o) : null; }
   ui(k, vol = 1, rate = 1, delay = 0) { return this.play(k, { vol, rate, delay, bus: 'ui', keep: true }); }
@@ -102,13 +103,30 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
   }
   // ---------- konuşma ----------
   say(text, o, cb) { if (this.w) { const id = ++this.id; this.wait.set(id, cb); this.w.postMessage({ t: 'say', id, x: text, o }); } else if (this.V) cb(this.V.say(text, o)); }
+  // kayıtlı konuşmalar oyun başladıktan sonra, arka planda yüklenir (ses kapalıysa açılınca)
+  async loadVoices() { this.want = true; if (this.muted) return false; if (await this.vox.load()) this.recLoops(); return this.vox.ready; }
+  // kalabalık uğultusunun kayıtlı olanı, sentez olanın yerine geçer
+  async recLoops() { if (!this.ctx || !this.vox.ready || this.recL) return; this.recL = true; for (const [k, l] of [['murmur', 'mur'], ['murmur2', 'mur2']]) { const b = await this.vox.loop(this.ctx, k); if (b) { b.rec = true; this.buf[k] = [b]; this.lp[l].free(0.2); } } }
+  // text: söz ya da sözün parçaları. Kaydı varsa süresini (sn) döndürür. pd: { x, z, act: ses, rate: hız, mega: megafon, voice: sentez sesi }
   voice(text, pd, vol = 0.7) {
-    if (!this.on) return; if (this.talk.length >= (this.low ? 2 : 4)) { if (vol < 0.9) return; this.talk.shift()?.n?.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03); }
-    const v = pd.voice || { p: 120, f: 1 }, e = { pd, vol, n: null }, t0 = performance.now(); this.talk.push(e);
-    this.say(text, { p: v.p, f: v.f, old: v.old, seed: Math.floor((pd.seed || 0.3) * 1e6), loud: vol >= 0.9 ? 1 : 0 }, (a) => { const end = () => { const i = this.talk.indexOf(e); if (i >= 0) this.talk.splice(i, 1); }; if (!a || !this.on || performance.now() - t0 > 900) return end(); const q = this.spat(pd.x, pd.z, 6), n = this.one(this.toBuf(a, 'say'), { vol: vol * q.g * 1.5, pan: q.pan, lp: Math.min(8900, q.lp), bus: 'voice', keep: true }); if (!n) return end(); e.n = n; const o = n.s.onended; n.s.onended = () => { o(); end(); }; });
+    const P = Array.isArray(text) ? text : [text], act = this.vox.ready ? this.vox.cast(pd.act, P) : null, rate = pd.rate || 1, len = act ? this.vox.len(act, P) / rate : 0; if (!this.on) return len;
+    if (this.talk.length >= (this.low ? 2 : 4)) { if (vol < 0.9) return len; const o = this.talk.shift(); o.off = true; o.n?.forEach((n) => n.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03)); }
+    const e = { pd, vol: vol * (act ? (pd.mega ? 1.5 : 1.15) : 1.5), n: null, ref: pd.mega ? 13 : 6, off: false }, t0 = performance.now(), end = () => { const i = this.talk.indexOf(e); if (i >= 0) this.talk.splice(i, 1); }; this.talk.push(e);
+    const play = (bufs, r) => {
+      const q = this.spat(pd.x, pd.z, e.ref); let at = 0.02; e.n = []; for (const b of bufs) { const n = this.one(b, { vol: e.vol * q.g, rate: r, pan: q.pan, lp: pd.mega ? Math.min(3400, q.lp) : act ? q.lp : Math.min(8900, q.lp), hp: pd.mega ? 420 : 0, bus: 'voice', keep: true, delay: at }); if (n) e.n.push(n); at += b.duration / r; }
+      const n = e.n[e.n.length - 1]; if (!n) return end(); const o = n.s.onended; n.s.onended = () => { o(); end(); };
+    };
+    if (act) { pd.lip = { t: 0, q: [] }; const lip = pd.lip; Promise.all(P.map((t) => this.vox.get(this.ctx, act, t))).then((R) => { if (e.off) return; if (!this.on || R.some((r) => !r) || performance.now() - t0 > 1200) return end(); play(R.map((r) => r.b), rate); lip.t = this.ctx.currentTime + 0.02; lip.r = rate; lip.q = R.map((r) => [r.b.duration, r.m]); }); return len; }
+    const v = pd.voice || { p: 120, f: 1 }; this.say(P.join(' '), { p: v.p, f: v.f, old: v.old, seed: Math.floor((pd.seed || 0.3) * 1e6), loud: vol >= 0.9 ? 1 : 0 }, (a) => { if (e.off) return; if (!a || !this.on || performance.now() - t0 > 900) return end(); play([this.toBuf(a, 'say')], 1); }); return 0;
   }
+  // kayıtlı konuşan kişinin o andaki ağız açıklığı (0–1); kayıt çalmıyorsa -1
+  mouth(pd) { const l = pd.lip; if (!l) return -1; if (!l.t) return 0; let t = (this.ctx.currentTime - l.t) * l.r; for (const [d, m] of l.q) { if (t < d) return t > 0 ? mouthAt(m, t) : 0; t -= d; } return 0; }
   // istasyon/vagon anonsu
-  announce(text, gong = true) { if (!this.on || this.ctx.currentTime < (this.annT || 0)) return; this.annT = this.ctx.currentTime + 2.5 + text.length * 0.085; if (gong) this.play('gong', { vol: 0.34, keep: true }); this.say(text, { p: 196, f: 1.16, seed: 5 }, (a) => { if (a && this.on) this.one(this.toBuf(a, 'say'), { vol: 0.62, delay: gong ? 1.5 : 0.1, bus: 'voice', lp: 5200, keep: true }); }); }
+  announce(text, gong = true) {
+    if (!this.on || this.ctx.currentTime < (this.annT || 0)) return; const c = this.ctx, rec = this.vox.has('a', text), at = gong ? 1.5 : 0.1; this.annT = c.currentTime + 1.2 + at + (rec ? this.vox.len('a', [text]) : text.length * 0.085); if (gong) this.play('gong', { vol: 0.34, keep: true });
+    if (rec) { const t0 = c.currentTime; this.vox.get(c, 'a', text).then((r) => { if (r && this.on) this.one(r.b, { vol: 0.8, delay: Math.max(0, at - (c.currentTime - t0)), bus: 'voice', lp: 6500, hp: 260, keep: true }); }); }
+    else this.say(text, { p: 196, f: 1.16, seed: 5 }, (a) => { if (a && this.on) this.one(this.toBuf(a, 'say'), { vol: 0.62, delay: at, bus: 'voice', lp: 5200, keep: true }); });
+  }
   // ---------- oyuncu aracı ----------
   enterCar(v, running) { this.car = v; this.eng?.free(); this.eng = null; this.diesel = v.type === 'bus' || v.type === 'van'; this.gear = 0; this.rpm = running ? 900 : 0; this.play('door_o', { vol: 0.5 }); this.play('door_c', { vol: 0.75, delay: 0.42 }); this.startAt = this.ctx ? this.ctx.currentTime + (running ? 0.05 : 1.15) : 0; if (!running) this.play('starter', { vol: 0.5, delay: 0.62, rate: this.diesel ? 0.82 : 1 }); }
   leaveCar() { if (!this.car) return; this.car = null; this.honk(false); this.eng?.free(0.12); this.eng = null; this.lp?.roll.free(); this.lp?.skid.free(); this.play('door_o', { vol: 0.45, delay: 0.1 }); this.play('door_c', { vol: 0.7, delay: 0.55 }); }
@@ -149,7 +167,7 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
   // s: { night, hour, weather, speed, under, people, green, walk }
   ambient(dt, s) {
     if (this.jobs?.length && (this.pumpT = (this.pumpT || 0) - dt) <= 0) { this.pumpT = 0.35; this.pump(1); } if (!this.on) return; const near = this.L;
-    for (const e of this.talk) if (e.n) { const q = this.spat(e.pd.x, e.pd.z, 6), t = this.ctx.currentTime; e.n.g.gain.setTargetAtTime(e.vol * q.g * 1.5, t, 0.05); if (e.n.p.pan) e.n.p.pan.setTargetAtTime(q.pan, t, 0.05); }
+    for (const e of this.talk) if (e.n) { const q = this.spat(e.pd.x, e.pd.z, e.ref), t = this.ctx.currentTime; for (const n of e.n) { n.g.gain.setTargetAtTime(e.vol * q.g, t, 0.05); if (n.p.pan) n.p.pan.setTargetAtTime(q.pan, t, 0.05); } }
     this.tickT -= dt; if (this.tickT > 0) return; const el = 0.1 - this.tickT; this.tickT = 0.1; const L = this.lp, up = s.under ? 0 : 1, day = 1 - s.night;
     if (s.under !== !!this.under) { this.under = s.under ? 1 : 0; this.reverb(); const t = this.ctx.currentTime; this.hallIn.gain.setTargetAtTime(s.under ? 0.5 : 0, t, 0.2); this.strIn.gain.setTargetAtTime(s.under ? 0 : 0.32, t, 0.2); }
     const busy = s.hour > 7 && s.hour < 21 ? 1 : 0.65, cd = 0.4 * day * busy * up, cn = 0.34 * s.night * up; L.cityL.set(cd, 1, 0, -0.75, 0); L.cityR.set(cd, 1, 0, 0.75, 0.47); L.nightL.set(cn, 1, 0, -0.75, 0); L.nightR.set(cn, 1, 0, 0.75, 0.47);
