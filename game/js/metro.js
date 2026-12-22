@@ -52,7 +52,7 @@ const upTR = (s) => s.toLocaleUpperCase('tr');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 export class Metro {
-  // api: { player, toast, beep, fade(fn), travel(x,z,h,text), rumble(v), onMode() }
+  // api: { player, toast, fade(fn), travel(x,z,h,text), sfx(ad, ayar), announce(metin), train(yakınlık, hız, ivme, içinde mi, m/s), onMode() }
   constructor(world, scene, Q, api) {
     this.w = world; this.surface = scene; this.Q = Q; this.api = api; this.mode = null; this.k = -1; this.busy = false;
     this.st = (world.meta.metro?.st || []).map((s) => ({ ...s }));
@@ -411,7 +411,7 @@ export class Metro {
     if (this.busy) return; this.busy = true; const P = this.api.player;
     try {
       await this.api.fade(() => {
-        const paid = P.money >= 20; if (paid) P.money -= 20;
+        const paid = P.money >= 20; if (paid) { P.money -= 20; this.api.sfx('coin', { vol: 0.35 }); }
         this.enter(e.k); const [eu] = this.local(e.k, e.x, e.z), sg = eu >= 0 ? 1 : -1; this.u = 33.5 * sg; this.v = 0; this.sync();
         const S = this.st[e.k], h = Math.atan2(S.tx * sg, S.tz * sg); P.heading = h; this.api.look(h, 0.16);
         this.surface.remove(P.mesh); this.scene.add(P.mesh); P.mesh.visible = true; this.camOK = false; this.api.onMode();
@@ -429,7 +429,7 @@ export class Metro {
   // hata durumunda da kullanılır: yer altını kapat
   leave() {
     const P = this.api.player; this.mode = null; this.k = -1; this.ride = null; for (const q of this.people) disposePerson(q.p); this.people = [];
-    this.scene.remove(P.mesh); this.surface.add(P.mesh); P.mesh.visible = true; this.api.rumble(0); this.api.onMode();
+    this.scene.remove(P.mesh); this.surface.add(P.mesh); P.mesh.visible = true; this.api.train(0, 0, 0, false, 0); this.api.onMode();
   }
   sync() { const P = this.api.player, [x, z] = this.world(this.k, this.u, this.v); P.x = x; P.z = z; P.y = PY + Math.max(0, Math.abs(this.u) - 36) * 0.405 * (Math.abs(this.v) < 1.5 ? 1 : 0); P.vy = 0; }
 
@@ -467,16 +467,17 @@ export class Metro {
     const S = this.st[T.k].s;
     if (T.wait > 0) { T.wait -= dt; return; }
     if (T.state === 'run') {
-      const D = (S - T.s) * T.dir, lim = Math.min(VMAX, Math.sqrt(Math.max(0, 2 * ACC * D)) + 0.15); T.v = T.v < lim ? Math.min(lim, T.v + ACC * dt) : lim;
+      const D = (S - T.s) * T.dir; if (!T.ann && D < 270 && dt > 0 && this.mode === 'platform' && T.k === this.k) { T.ann = true; this.api.announce(`${this.st[T.dir > 0 ? this.st.length - 1 : 0].n} yönüne gidecek tren, istasyona geliyor. Lütfen sarı çizgiyi geçmeyin.`); }
+      const v0 = T.v, lim = Math.min(VMAX, Math.sqrt(Math.max(0, 2 * ACC * D)) + 0.15); T.v = T.v < lim ? Math.min(lim, T.v + ACC * dt) : lim; if (dt > 0) T.acc = (T.v - v0) / dt;
       T.s += T.dir * Math.min(T.v * dt, Math.max(0, D)); if ((S - T.s) * T.dir < 0.04) { T.s = S; T.v = 0; T.state = 'dwell'; T.t = 0; T.rang = false; T.out = false; }
     } else {
       T.t += dt; const open = clamp(T.t - 0.6, 0, 1), close = clamp(DWELL - T.t, 0, 1); T.door = Math.min(open, close); const here = this.mode === 'platform' ? this.k === T.k : this.ride === T;
-      if (here && !T.o) { T.o = 1; this.api.beep(660, 0.25, 'sine', 0.12); this.api.beep(520, 0.4, 'sine', 0.12, 0.25); }
+      if (here && !T.o) { T.o = 1; this.api.sfx('kapi', { vol: 0.6 }); }
       if (T.door > 0.9 && !T.out) { T.out = true; this.alight(T); }
-      if (here && !T.rang && T.t > DWELL - 3) { T.rang = true; for (let i = 0; i < 3; i++) this.api.beep(980, 0.12, 'square', 0.05, i * 0.22); }
+      if (here && !T.rang && T.t > DWELL - 3) { T.rang = true; this.api.sfx('uyari', { vol: 0.3 }); this.api.sfx('kapi', { vol: 0.6, delay: 2.1 }); }
       if (T.t >= DWELL + 0.6) {
         T.door = 0; T.o = 0; const last = T.dir > 0 ? this.st.length - 1 : 0;
-        if (T.k === last) { if (this.ride === T) { this.alightPlayer(this.nearDoor()[0]); this.api.toast('Son durak, tren servis dışı', 2); } T.gone = true; } else { T.k += T.dir; T.state = 'run'; T.t = 0; }
+        if (T.k === last) { if (this.ride === T) { this.alightPlayer(this.nearDoor()[0]); this.api.toast('Son durak, tren servis dışı', 2); } T.gone = true; } else { T.k += T.dir; T.state = 'run'; T.t = 0; T.ann = false; if (this.ride === T) this.api.announce(`Gelecek istasyon, ${this.st[T.k].n}.`); }
       }
     }
   }
@@ -513,7 +514,7 @@ export class Metro {
       if (this.mode === 'platform' && this.people.length < (this.Q.lq ? 4 : 9)) this.addWaiter(this.k, (Math.random() < 0.5 ? -1 : 1) * 34, true);
     }
     // ses: trene yakınlık × hız
-    let n = 0; for (const d of [1, -1]) { const T = this.tr[d]; if (!T) continue; const D = this.ride === T ? 0 : Math.abs(T.s - (this.mode === 'platform' ? this.st[this.k].s + this.u : this.ride.s)); n = Math.max(n, T.v / VMAX * (this.ride === T ? 0.8 : clamp(1 - D / 160, 0, 1))); } this.api.rumble(n);
+    let n = 0, q = null; for (const d of [1, -1]) { const T = this.tr[d]; if (!T) continue; const D = this.ride === T ? 0 : Math.abs(T.s - (this.mode === 'platform' ? this.st[this.k].s + this.u : this.ride.s)); const c = this.ride === T ? 0.8 : clamp(1 - D / 190, 0, 1); if (c * (T.v + 0.1) > n * ((q?.v || 0) + 0.1)) { n = c; q = T; } } this.api.train(n, q ? q.v / VMAX : 0, q?.acc || 0, !!q && this.ride === q, q ? q.v : 0);
   }
   moveRider(dt, f, s) {
     const T = this.ride, P = this.api.player, V = this.vis[T.dir]; let c = V.cars[this.car]; const yaw = this.api.yaw(), carH = Math.atan2(-c.tx, -c.tz);

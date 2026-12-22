@@ -22,10 +22,20 @@
 - Kaporta parlaklığı olan araçlar (sedan, hatchback, SUV, minibüs, otobüs, taksi), iskeletli ve animasyonlu insanlar
 - Kalite seçenekleri: Düşük / Orta / Yüksek / Ultra
 
+## İnsanlar ve hayvanlar
+- Kaldırımda yürüyenler, ayakta sohbet edenler, telefonla konuşanlar; kahvehane önünde çay içenler, simitçi, pazar tezgâhı, durakta/kuyrukta bekleyenler, bankta oturan yaşlılar, top oynayan çocuklar, kediler ve köpekler. Sahneler gerçek yerlere (kafe, dükkân, park, okul, metro girişi) göre kurulur ve saate göre değişir
+- **E** (telefonda KONUŞ) ile konuşulur: selam verir, yol tarif eder, en yakın metroyu söyler. Simitçiden ₺15'e simit alınır, 60 sn daha hızlı koşulur
+- Korna ve tehlikeli sürüşten kaçarlar, üstlerine gelen arabanın önünden atlarlar
+
+## Ses
+- Hazır ses dosyası yoktur; hepsi oyunda sentezlenir: devir ve vitese göre değişen motor (benzinli/dizel), lastik, rüzgâr, korna, çarpma, kapı, marş, zemine göre ayak sesi, şehir/gece ortamı, kuş, cırcır böceği, metro (ray, fren, kapı, anons)
+- İnsanlar Türkçe hece yapısına göre üretilen yapay bir sesle konuşur. Sesler yöne ve uzaklığa göre duyulur
+- **N** ya da hoparlör düğmesiyle kapatılır; seçim hatırlanır
+
 ## Performans
 - **Uyarlanır kalite:** kare süresi izlenir; ekran kartı yetişemezse önce çözünürlük düşer, yetmezse gölge güncellemesi, parlama/SMAA, ortam gölgesi, görüş mesafesi ve gölgeler sırayla kısılır. Bir sonraki açılış için uygun seviye hatırlanır (elle seçilen seviye korunur). Kapatmak için `?auto=0`
 - **Kasmasız akış:** bina, arazi ve donatı parçaları kare başına birkaç ms'lik dilimlerle üretilir
-- Araç/yaya ayrıntı seviyeleri (uzaktaki araçta tekerlek, far, plaka, gölge yok; uzak yayalar çizilmez)
+- Araç/yaya ayrıntı seviyeleri (uzaktaki araçta tekerlek, far, plaka, gölge yok); insanlar ve hayvanlar ekran kartında canlandırılıp birkaç çağrıda topluca çizilir
 - Yazılımsal çizimde (donanım hızlandırma kapalı) ve dokunmatik cihazlarda otomatik olarak Düşük ile başlar
 - **Dayanıklılık:** bir hata oyunu dondurmaz (güncelleme/yükleme/çizim ayrı korunur), bozuk konum son geçerli noktaya döner, grafik sürücüsü sıfırlanırsa oyun toparlanır ya da daha düşük ayarla yeniden başlatma önerir
 - `?q=low|medium|high|ultra` kaliteyi zorlar, `?debug` gölgelendirici hata denetimini açar
@@ -37,7 +47,7 @@ Trafik ve yayalar, araca binme (sahibi pek sevinmez), GPS rotası, mini harita, 
 - **Metro:** mavi **M** girişinden inilir (₺20), peronda beklenir, açık kapıdan yürüyerek ya da F ile binilir. Trendeyken Boşluk / ATLA sonraki durağa geçer; peronun ucundaki merdivenden yeryüzüne çıkılır
 - **Telefon:** harita solda üstte, joystick solda altta; düğmeler duruma göre değişir (yaya, araç, peron, tren)
 
-**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca/metroya bin, in, görev al · **X** görevi iptal et · **M** harita · **H** korna · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava · **O** tam ekran (sağ üstteki düğme de var)
+**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca/metroya bin, in, görev al · **E** konuş / simit al · **N** ses aç/kapat · **X** görevi iptal et · **M** harita · **H** korna · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava · **O** tam ekran (sağ üstteki düğme de var)
 
 ## Çalıştırmak
 ```

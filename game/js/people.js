@@ -1,6 +1,6 @@
 // İnsanlar: iskeletli (skinned) özgün karakter modeli, yürüme/koşma animasyonu, kaldırımda gezen yayalar.
 import * as THREE from 'three';
-import { clamp, angDiff, hash, WALK } from './world.js';
+import { clamp, hash } from './world.js';
 
 const SKIN = ['#e8bf9a', '#d9a77f', '#c68e63', '#a8744f', '#f0cfb0'];
 const HAIR = ['#1c1410', '#2a1f18', '#3b2b1d', '#5a4030', '#8a8a8a', '#b9b9b9', '#6b4a2a'];
@@ -40,13 +40,17 @@ export function makePerson(opt = {}) {
   };
   const T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
   const capsule = (r0, len, seg = 8) => new THREE.CapsuleGeometry(r0, len, 3, seg);
+  // döner kesit: [yükseklik, yarıçap]… (alttan üste, 1,75 m'lik boya göre); q: önden arkaya basıklık
+  const lathe = (pts, q = 1, w = 1, seg = 10) => new THREE.LatheGeometry(pts.map(([y, k]) => new THREE.Vector2(k * s * w, y * s)), seg).scale(1, 1, q);
+  const TORSO = [[1.08, 0.142], [1.16, 0.15], [1.27, 0.168], [1.37, 0.187], [1.435, 0.188], [1.478, 0.158], [1.51, 0.1], [1.535, 0.05]];
   // gövde
-  const tw = 0.17 * s * build;
-  add(capsule(tw, 0.28 * s, 10).scale(1, 1, 0.62), 'chest', coat ? top.clone().multiplyScalar(0.8) : top, T(0, 1.34 * s, 0));
-  add(capsule(tw * 0.92, 0.12 * s, 10).scale(1, 1, 0.6), 'spine', top, T(0, 1.12 * s, 0));
-  add(capsule(tw * 0.95, 0.06 * s, 10).scale(1, 1, 0.62), 'hips', skirt ? bottom : bottom, T(0, 0.97 * s, 0));
-  if (coat) add(new THREE.CylinderGeometry(tw * 1.05, tw * 1.2, 0.5 * s, 10).scale(1, 1, 0.66), 'hips', top.clone().multiplyScalar(0.8), T(0, 0.9 * s, 0));
-  if (skirt) add(new THREE.CylinderGeometry(tw * 1.0, tw * 1.45, 0.62 * s, 12).scale(1, 1, 0.75), 'hips', bottom, T(0, 0.66 * s, 0));
+  const bw = 0.55 + build * 0.45, ct = coat ? top.clone().multiplyScalar(0.8) : top;
+  add(lathe(TORSO, 0.64, bw, 16), 'chest', ct);
+  add(lathe([[1.0, 0.15], [1.06, 0.15], [1.12, 0.147], [1.2, 0.15]], 0.65, bw, 14), 'spine', ct);
+  add(lathe([[0.84, 0.05], [0.87, 0.128], [0.94, 0.17], [1.0, 0.168], [1.06, 0.154]], 0.68, bw, 14), 'hips', bottom);
+  if (!skirt) add(lathe([[1.035, 0.161], [1.07, 0.158]], 0.68, bw, 14), 'hips', lin('#15120f')); // kemer
+  if (coat) add(lathe([[0.56, 0.244], [0.78, 0.216], [0.96, 0.19], [1.1, 0.17]], 0.82, bw, 14), 'hips', ct);
+  if (skirt) add(lathe([[0.27, 0.262], [0.55, 0.226], [0.85, 0.186], [1.05, 0.162]], 0.8, bw, 16), 'hips', bottom);
   // boyun, baş
   add(new THREE.CylinderGeometry(0.05 * s, 0.06 * s, 0.12 * s, 8), 'neck', skin, T(0, 1.55 * s, 0));
   add(new THREE.SphereGeometry(0.105 * s, 14, 10).scale(0.95, 1.12, 1.02), 'head', skin, T(0, 1.68 * s, 0.005));
@@ -68,22 +72,23 @@ export function makePerson(opt = {}) {
   } else {
     // saç arkaya doğru eğik: alında saç çizgisi yüksek, ensede alçak
     const long = female && R(13) < 0.8;
-    add(new THREE.SphereGeometry(0.113 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI * (long ? 0.6 : 0.42)).rotateX(0.35).scale(1, 1.08, 1.06), 'head', hair, T(0, 1.7 * s, 0.012 * s));
+    add(new THREE.SphereGeometry(0.1125 * s, 16, 10, 0, Math.PI * 2, 0, Math.PI * (long ? 0.56 : 0.5)).rotateX(0.62).scale(1, 1.09, 1.07), 'head', hair, T(0, 1.695 * s, 0.013 * s));
+    add(new THREE.SphereGeometry(0.055 * s, 10, 6).scale(1.55, 0.62, 0.9), 'head', hair, T(0.008 * s, 1.783 * s, -0.05 * s)); // perçem
     if (long) add(capsule(0.08 * s, 0.18 * s).scale(1.2, 1, 0.6), 'head', hair, T(0, 1.58 * s, 0.07 * s));
     if (!female && R(14) < 0.45) add(new THREE.SphereGeometry(0.1 * s, 10, 6, Math.PI * 1.1, Math.PI * 0.8, Math.PI * 0.55, Math.PI * 0.4), 'head', hair.clone().multiplyScalar(0.8), T(0, 1.665 * s, -0.012 * s)); // sakal (yalnız önde)
   }
   // açık ceketin altından görünen tişört (göğüs önü)
   const inner = opt.inner ? lin(opt.inner) : coat && R(16) < 0.6 ? lin(pick(TOPS, R(17))) : null;
-  if (inner) add(capsule(0.06 * s, 0.24 * s, 8).scale(1, 1, 0.35), 'chest', inner, T(0, 1.33 * s, -0.092 * s * build));
+  if (inner) add(capsule(0.06 * s, 0.24 * s, 8).scale(1, 1, 0.35), 'chest', inner, T(0, 1.33 * s, -0.099 * s * bw));
   // kollar
   for (const sd of ['L', 'R']) {
     const x = (sd === 'L' ? 1 : -1) * 0.215 * s * build;
-    add(capsule(0.052 * s, 0.22 * s), 'up' + sd, top, T(x, 1.33 * s, 0));
-    add(capsule(0.045 * s, 0.2 * s), 'lo' + sd, coat || R(15) < 0.6 ? top : skin, T(x, 1.07 * s, 0));
+    add(lathe([[1.15, 0.02], [1.175, 0.044], [1.28, 0.053], [1.4, 0.061], [1.46, 0.058], [1.495, 0.036], [1.508, 0.004]]), 'up' + sd, ct, T((sd === 'L' ? 1 : -1) * 0.206 * s * build, 0, 0));
+    add(lathe([[0.925, 0.03], [0.96, 0.034], [1.08, 0.043], [1.17, 0.046], [1.205, 0.03], [1.22, 0.004]]), 'lo' + sd, coat || R(15) < 0.6 ? ct : skin, T(x, 0, 0));
     add(new THREE.SphereGeometry(0.05 * s, 8, 6), 'lo' + sd, skin, T(x, 0.9 * s, 0));
     const lx = (sd === 'L' ? 1 : -1) * 0.1 * s;
-    add(capsule(0.072 * s, 0.32 * s), 'th' + sd, skirt ? skin : bottom, T(lx, 0.74 * s, 0));
-    add(capsule(0.058 * s, 0.34 * s), 'sh' + sd, skirt ? skin : bottom, T(lx, 0.3 * s, 0));
+    add(lathe([[0.485, 0.02], [0.51, 0.058], [0.62, 0.071], [0.8, 0.086], [0.93, 0.09], [0.985, 0.06]]), 'th' + sd, skirt ? skin : bottom, T(lx * 0.93, 0, 0));
+    add(lathe([[0.075, 0.056], [0.13, 0.05], [0.3, 0.06], [0.4, 0.066], [0.52, 0.062], [0.56, 0.036], [0.575, 0.004]]), 'sh' + sd, skirt ? skin : bottom, T(lx, 0, 0));
     add(new THREE.BoxGeometry(0.1 * s, 0.08 * s, 0.25 * s), 'ft' + sd, shoe, T(lx, 0.04 * s, -0.05 * s));
   }
   const g = new THREE.BufferGeometry();
@@ -153,94 +158,4 @@ export function animate(p, dt, v, mode = 'walk') {
 export function pose(p, kind, t) {
   const b = p.userData.bones;
   if (kind === 'fall') { b.upL.rotation.z = 1.2; b.upR.rotation.z = -1.2; b.thL.rotation.x = 0.4; b.thR.rotation.x = -0.2; b.shL.rotation.x = 0.5; }
-}
-
-export class Pedestrians {
-  constructor(world, scene, Q) {
-    this.w = world; this.scene = scene; this.Q = Q; this.list = [];
-    // yürünebilir yol ağı (uç düğümler)
-    this.ends = new Map();
-    this.walk = world.roads.filter((r) => WALK.has(r.t) && !r.tu && !r.br && r.t !== 'motorway' && r.t !== 'trunk');
-    this.walkSet = new Set(this.walk);
-    for (const r of this.walk) { if (!r.id) continue; for (const id of [r.id[0], r.id[r.id.length - 1]]) { let a = this.ends.get(id); if (!a) this.ends.set(id, a = []); a.push(r); } }
-  }
-  spawn(px, pz, at) {
-    const w = this.w;
-    for (let tries = 0; tries < 20; tries++) {
-      let r, i;
-      if (at) { const nr = w.nearestRoad(at[0], at[1], 30, (rr) => this.walkSet.has(rr)); if (!nr) return null; r = nr.r; i = nr.i; }
-      else {
-        const nr = w.nearestRoad(px + (Math.random() - 0.5) * 360, pz + (Math.random() - 0.5) * 360, 40, (rr) => WALK.has(rr.t) && !rr.tu && rr.t !== 'trunk');
-        if (!nr) continue; r = nr.r; i = nr.i;
-      }
-      const side = r.drive ? (Math.random() < 0.5 ? -1 : 1) * (r.w / 2 + 1.3 + Math.random() * 0.8) : (Math.random() - 0.5) * r.w * 0.5;
-      const p = makePerson({ seed: Math.random(), female: Math.random() < 0.5 });
-      this.scene.add(p);
-      const pd = { p, r, i, t: at ? 0.5 : Math.random(), dir: Math.random() < 0.5 ? 1 : -1, side, speed: 1.0 + Math.random() * 0.55, x: 0, z: 0, y: 0, heading: 0, knock: 0, vy: 0, kx: 0, kz: 0, wait: 0 };
-      if (Math.random() < 0.08) pd.speed *= 0.6; // yaşlı
-      this.place(pd);
-      const d = Math.hypot(pd.x - px, pd.z - pz);
-      if (!at && (d < 35 || d > 220)) { disposePerson(p); continue; }
-      if (w.insideBuilding(pd.x, pd.z)) { pd.side *= 0.5; this.place(pd); if (w.insideBuilding(pd.x, pd.z)) { disposePerson(p); continue; } }
-      this.list.push(pd); return pd;
-    }
-    return null;
-  }
-  segment(pd) {
-    const p = pd.r.p, n = p.length / 2, i = Math.max(0, Math.min(n - 2, pd.i / 2)) * 2;
-    return [p[i], p[i + 1], p[i + 2], p[i + 3]];
-  }
-  place(pd) {
-    const [ax, az, bx, bz] = this.segment(pd), L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L;
-    let x = ax + (bx - ax) * pd.t - uz * pd.side, z = az + (bz - az) * pd.t + ux * pd.side;
-    pd.x = x; pd.z = z; pd.y = this.w.ground(x, z, pd.y + 1);
-    pd.heading = Math.atan2(-ux * pd.dir, -uz * pd.dir);
-    pd.segL = L;
-  }
-  update(dt, px, pz) {
-    const w = this.w;
-    for (let k = this.list.length - 1; k >= 0; k--) {
-      const pd = this.list[k];
-      if (pd.knock > 0) {
-        pd.knock -= dt; pd.vy -= 9.81 * dt; const g = w.ground(pd.x, pd.z, pd.y + 1); pd.y = Math.max(g, pd.y + pd.vy * dt);
-        pd.x += pd.kx * dt; pd.z += pd.kz * dt; pd.kx *= Math.pow(0.1, dt); pd.kz *= Math.pow(0.1, dt);
-        pd.p.position.set(pd.x, pd.y + 0.15, pd.z);
-        pd.p.rotation.set(-Math.PI / 2 * Math.min(1, (3.5 - pd.knock) * 3), pd.heading, 0, 'YXZ');
-        if (pd.knock <= 0) { pd.p.rotation.set(0, pd.heading, 0); pd.speed = 2.6; pd.flee = 6; }
-        animate(pd.p, dt, 0);
-        continue;
-      }
-      let sp = pd.speed * (pd.flee > 0 ? 2.4 : 1); if (pd.flee > 0) pd.flee -= dt;
-      if (pd.wait > 0) { pd.wait -= dt; sp = 0; }
-      pd.t += pd.dir * sp * dt / (pd.segL || 1);
-      const n = pd.r.p.length / 2;
-      if (pd.t > 1 || pd.t < 0) {
-        const ni = pd.i + pd.dir * 2;
-        if (pd.t > 1 && ni / 2 <= n - 2) { pd.i = ni; pd.t -= 1; }
-        else if (pd.t < 0 && ni >= 0) { pd.i = ni; pd.t += 1; }
-        else {
-          // uçta: bağlı başka yola geç
-          const id = pd.dir > 0 ? pd.r.id?.[pd.r.id.length - 1] : pd.r.id?.[0];
-          const opts = (this.ends.get(id) || []).filter((r) => r !== pd.r);
-          if (opts.length && Math.random() < 0.85) {
-            const nr = opts[Math.floor(Math.random() * opts.length)];
-            pd.r = nr; const atStart = nr.id[0] === id;
-            pd.dir = atStart ? 1 : -1; pd.i = atStart ? 0 : (nr.p.length / 2 - 2) * 2; pd.t = atStart ? 0 : 1;
-            pd.side = nr.drive ? Math.sign(pd.side || 1) * (nr.w / 2 + 1.5) : 0;
-          } else { pd.dir *= -1; pd.t = clamp(pd.t, 0, 1); pd.wait = Math.random() * 2; }
-        }
-      }
-      const ox = pd.x, oz = pd.z;
-      this.place(pd);
-      if (w.insideBuilding(pd.x, pd.z)) { pd.side *= 0.7; }
-      // uzaktakiler gizli (iskelet güncellemesi ve animasyon atlanır), gölgeyi yalnız yakındakiler düşürür
-      const dist = Math.hypot(pd.x - px, pd.z - pz), vis = dist < 160;
-      pd.p.visible = vis; pd.p.children[0].castShadow = dist < 70;
-      const v = Math.hypot(pd.x - ox, pd.z - oz) / Math.max(dt, 1e-4);
-      if (vis) animate(pd.p, dt, Math.min(v, 4));
-      pd.p.position.set(pd.x, pd.y, pd.z);
-      pd.p.rotation.y += angDiff(pd.p.rotation.y, pd.heading) * Math.min(1, dt * 8);
-      if (Math.hypot(pd.x - px, pd.z - pz) > 260) { disposePerson(pd.p); this.list.splice(k, 1); }
-    }
-  }
 }

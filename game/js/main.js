@@ -9,7 +9,9 @@ import { Props } from './props.js';
 import { SkySystem } from './sky.js';
 import { makePost } from './post.js';
 import { Traffic, headMat } from './vehicles.js';
-import { Pedestrians, makePerson, animate, PCFG } from './people.js';
+import { makePerson, animate, PCFG } from './people.js';
+import { Pedestrians, LINES } from './npc.js';
+import { Sound } from './audio.js';
 import { Hoods, hoodLabel } from './hoods.js';
 import { Missions } from './missions.js';
 import { Metro } from './metro.js';
@@ -44,10 +46,10 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyO' && !e.repeat && !e.ct
 
 // ---------------------------------------------------------------- kalite
 const PRESETS = {
-  low: { lq: true, farStep: 120, pr: 1, shadows: false, shadowMap: 1024, shadowRange: 50, post: false, smaa: false, ao: false, terrainN: 32, maskFar: 128, maskNear: 512, viewR: 750, detailR: 130, treeR: 260, treeDensity: 0.35, fog: 0.0017, cars: 14, peds: 14, parked: 10, atlas: 128 },
-  medium: { farStep: 90, pr: 1.25, shadows: true, shadowMap: 2048, shadowRange: 85, post: true, smaa: true, ao: false, terrainN: 48, maskFar: 256, maskNear: 512, viewR: 1300, detailR: 300, treeR: 600, treeDensity: 0.75, fog: 0.00095, cars: 26, peds: 26, parked: 22, atlas: 256 },
-  high: { farStep: 60, pr: 1.5, shadows: true, shadowMap: 4096, shadowRange: 130, post: true, smaa: true, ao: true, terrainN: 64, maskFar: 256, maskNear: 1024, viewR: 1900, detailR: 420, treeR: 950, treeDensity: 1, fog: 0.0006, cars: 38, peds: 40, parked: 30, atlas: 256 },
-  ultra: { farStep: 60, pr: 2, shadows: true, shadowMap: 4096, shadowRange: 160, post: true, smaa: true, ao: true, terrainN: 64, maskFar: 512, maskNear: 1024, viewR: 2600, detailR: 600, treeR: 1300, treeDensity: 1.15, fog: 0.00045, cars: 46, peds: 52, parked: 36, atlas: 256 },
+  low: { lq: true, farStep: 120, pr: 1, shadows: false, shadowMap: 1024, shadowRange: 50, post: false, smaa: false, ao: false, terrainN: 32, maskFar: 128, maskNear: 512, viewR: 750, detailR: 130, treeR: 260, treeDensity: 0.35, fog: 0.0017, cars: 14, peds: 48, parked: 10, atlas: 128 },
+  medium: { farStep: 90, pr: 1.25, shadows: true, shadowMap: 2048, shadowRange: 85, post: true, smaa: true, ao: false, terrainN: 48, maskFar: 256, maskNear: 512, viewR: 1300, detailR: 300, treeR: 600, treeDensity: 0.75, fog: 0.00095, cars: 26, peds: 64, parked: 22, atlas: 256 },
+  high: { farStep: 60, pr: 1.5, shadows: true, shadowMap: 4096, shadowRange: 130, post: true, smaa: true, ao: true, terrainN: 64, maskFar: 256, maskNear: 1024, viewR: 1900, detailR: 420, treeR: 950, treeDensity: 1, fog: 0.0006, cars: 38, peds: 96, parked: 30, atlas: 256 },
+  ultra: { farStep: 60, pr: 2, shadows: true, shadowMap: 4096, shadowRange: 160, post: true, smaa: true, ao: true, terrainN: 64, maskFar: 512, maskNear: 1024, viewR: 2600, detailR: 600, treeR: 1300, treeDensity: 1.15, fog: 0.00045, cars: 46, peds: 130, parked: 36, atlas: 256 },
 };
 // grafik birimi: yazılımsal çizim (donanım hızlandırma kapalı) ise en düşük ayar
 const GPU = (() => { try { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return ''; const e = gl.getExtension('WEBGL_debug_renderer_info'); const r = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext(); return r; } catch (e) { return ''; } })();
@@ -65,6 +67,8 @@ qBox.onclick = (e) => {
   location.hash = ''; location.search = '?q=' + q;
 };
 const Q = PRESETS[qName];
+let mute0 = false; try { mute0 = localStorage.getItem('geciorenSes') === '0'; } catch (e) {}
+const snd = new Sound({ low: !!Q.lq || IS_TOUCH, muted: mute0, lines: [...LINES.chat, ...LINES.tea, ...LINES.queue] });
 
 // ---------------------------------------------------------------- renderer
 const renderer = new THREE.WebGLRenderer({ antialias: !Q.post, powerPreference: 'high-performance', stencil: false });
@@ -96,7 +100,11 @@ const terrain = new Terrain(world, scene, Q, GT);
 const buildings = new Buildings(world, scene, Q, FA, RT, SIGNS);
 const props = new Props(world, scene, Q);
 const traffic = new Traffic(world, scene, Q);
-const peds = new Pedestrians(world, scene, Q);
+const frus = new THREE.Frustum(), frusM = new THREE.Matrix4(), frusS = new THREE.Sphere();
+const peds = new Pedestrians(world, scene, Q, {
+  get player() { return player; }, toast: (t, d) => toast(t, d), wallOf: (p) => buildings.wallOf(p), ents: () => metro.ents, hour: () => gameMin / 60, sound: () => (snd.on ? snd : null), bubble: (pd, t, d) => bubble(pd, t, d), info: () => talkInfo(),
+  visible: (x, y, z, r) => { frusS.center.set(x, y, z); frusS.radius = r; return frus.intersectsSphere(frusS); },
+});
 traffic.peds = peds.list;
 const post = makePost(renderer, scene, camera, Q);
 
@@ -276,7 +284,7 @@ async function settle(x, z, maxMs, onP) {
   }
 }
 progress(0.64, 'Mahalle inşa ediliyor…');
-{ let best = 0; await settle(player.x, player.z, 90000, (p) => { best = Math.max(best, p * 0.9); progress(0.64 + 0.34 * best, `Mahalle inşa ediliyor… %${Math.round(best * 100)}`); }); }
+{ let best = 0; await settle(player.x, player.z, 90000, (p) => { snd.pump(14); best = Math.max(best, p * 0.9); progress(0.64 + 0.34 * best, `Mahalle inşa ediliyor… %${Math.round(best * 100)}`); }); }
 // başlangıç noktası ve arabası
 let startCar = null;
 function placeAt(X, Z, hood) {
@@ -307,14 +315,16 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyX') missions.cancel();
   if (e.code === 'Space' && metro.mode === 'train') metro.skip();
   if (e.code === 'KeyH') honk();
+  if (e.code === 'KeyE') talk();
+  if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey) toggleSound();
   if (e.code === 'KeyL') { headlights = !headlights; toast(headlights ? 'Farlar açık' : 'Farlar kapalı', 1); }
   if (e.code === 'KeyC') camDist = camDist > 8 ? 4 : camDist > 5 ? 9 : 6;
   if (e.code === 'KeyT') { gameMin = (gameMin + 60) % 1440; sky.lastEnv = -1e9; toast('Saat ' + clockStr(), 1); }
   if (e.code === 'KeyY') { weatherT = weatherT > 0.5 ? 0.1 : 0.85; toast(weatherT > 0.5 ? 'Hava kapanıyor' : 'Hava açılıyor', 1.2); }
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyH') honk(false); });
 // pencere odağı gidince tuş/joystick basılı kalmasın (karakter kendi kendine yürürdü)
-const letGo = () => { for (const k in keys) keys[k] = false; input.jump = input.brake = false; joy.id = look.id = null; joy.x = joy.y = 0; $('joyknob').style.transform = ''; };
+const letGo = () => { for (const k in keys) keys[k] = false; input.jump = input.brake = false; joy.id = look.id = null; joy.x = joy.y = 0; $('joyknob').style.transform = ''; honk(false); };
 addEventListener('blur', letGo); document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); save(); } }); addEventListener('pagehide', () => save());
 const canvas = renderer.domElement;
 canvas.addEventListener('click', () => { if (!IS_TOUCH && started && $('bigmapwrap').hidden) canvas.requestPointerLock?.()?.catch?.(() => {}); });
@@ -335,8 +345,8 @@ if (IS_TOUCH) {
   const endT = (e) => { for (const t of e.changedTouches) { if (t.identifier === joy.id) { joy.id = null; joy.x = joy.y = 0; K.style.transform = ''; } if (t.identifier === look.id) look.id = null; } };
   addEventListener('touchend', endT); addEventListener('touchcancel', endT);
   canvas.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (look.id === null) { look.id = t.identifier; look.x = t.clientX; look.y = t.clientY; } e.preventDefault(); }, { passive: false });
-  const btn = (id, down, up) => { const b = $(id); b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false }); b.addEventListener('touchend', (e) => { e.preventDefault(); up && up(); }); };
-  btn('tbF', () => action()); btn('tbM', () => toggleMap()); btn('tbH', () => honk());
+  const btn = (id, down, up) => { const b = $(id); b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false }); for (const ev of ['touchend', 'touchcancel']) b.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); up && up(); }); };
+  btn('tbF', () => action()); btn('tbM', () => toggleMap()); btn('tbH', () => honk(), () => honk(false)); btn('tbT', () => talk());
   btn('tbJ', () => { if (metro.mode === 'train') metro.skip(); else input.jump = true; }, () => { input.jump = false; });
   btn('tbB', () => { input.brake = true; }, () => { input.brake = false; });
   btn('tbR', () => { input.run = !input.run; $('tbR').classList.toggle('on', input.run); });
@@ -350,51 +360,43 @@ function axes() {
 }
 
 // ---------------------------------------------------------------- ses
-let actx = null, eng = null, noiseBuf = null, skid = null, amb = null, rum = null;
-function audio() {
-  if (actx) { actx.resume?.(); return; }
-  try {
-    actx = new (window.AudioContext || window.webkitAudioContext)();
-    const master = actx.createGain(); master.gain.value = 0.7; master.connect(actx.destination); actx.master = master;
-    noiseBuf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate); const d = noiseBuf.getChannelData(0); let b = 0;
-    for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = (b + 0.02 * w) / 1.02; d[i] = b * 3.5; }
-    // motor
-    const o1 = actx.createOscillator(), o2 = actx.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square';
-    const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; f.Q.value = 2;
-    const g = actx.createGain(); g.gain.value = 0;
-    const g2 = actx.createGain(); g2.gain.value = 0.35;
-    o1.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(master); o1.start(); o2.start();
-    eng = { o1, o2, f, g };
-    // lastik
-    const ns = actx.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
-    const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 3;
-    const sg = actx.createGain(); sg.gain.value = 0; ns.connect(bp); bp.connect(sg); sg.connect(master); ns.start(); skid = sg;
-    // şehir uğultusu
-    const an = actx.createBufferSource(); an.buffer = noiseBuf; an.loop = true;
-    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
-    const ag = actx.createGain(); ag.gain.value = 0.05; an.connect(lp); lp.connect(ag); ag.connect(master); an.start(); amb = ag;
-    // metro uğultusu
-    const mn = actx.createBufferSource(); mn.buffer = noiseBuf; mn.loop = true; mn.playbackRate.value = 0.7;
-    const ml = actx.createBiquadFilter(); ml.type = 'lowpass'; ml.frequency.value = 240; const mg = actx.createGain(); mg.gain.value = 0; mn.connect(ml); ml.connect(mg); mg.connect(master); mn.start(); rum = mg;
-  } catch (e) { actx = null; }
+// üretim sayfa açılırken ayrı iş parçacığında başlar (snd, kalite ayarından hemen sonra kurulur); çalma ilk dokunuşta açılır
+const sndUI = () => document.querySelectorAll('.snd').forEach((b) => { b.classList.toggle('off', snd.muted); b.setAttribute('aria-label', snd.muted ? 'Sesi aç' : 'Sesi kapat'); b.title = (snd.muted ? 'Sesi aç' : 'Sesi kapat') + ' (N)'; });
+function toggleSound() { snd.setMuted(!snd.muted); try { localStorage.setItem('geciorenSes', snd.muted ? '0' : '1'); } catch (e) {} sndUI(); toast(snd.muted ? 'Ses kapalı' : 'Ses açık', 1); }
+document.querySelectorAll('.snd').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); b.blur(); toggleSound(); })); sndUI();
+// tarayıcı sesi yalnız kullanıcı hareketinde açar; telefon araması/kilit ekranından sonra da yeniden açılır
+for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, () => { if (started) snd.unlock(); }, { passive: true, capture: true });
+document.addEventListener('visibilitychange', () => snd.hidden(document.hidden));
+addEventListener('click', (e) => { if (e.target.closest?.('button')) snd.ui('tik', 0.6); });
+let honkT = 0;
+function honk(on = true) {
+  if (!on || !player.vehicle) return snd.honk(false);
+  const v = player.vehicle, [fx, fz] = v.fwd(); snd.honk(true, v.type); if (now - honkT > 0.4) { honkT = now; peds.honk(v.x, v.z, fx, fz); }
 }
-function beep(freq, dur, type = 'square', vol = 0.1, delay = 0) {
-  if (!actx) return; const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.value = freq;
-  const t = actx.currentTime + delay; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g); g.connect(actx.master); o.start(t); o.stop(t + dur + 0.05);
-}
-function thump(vol = 0.5) {
-  if (!actx) return; const s = actx.createBufferSource(); s.buffer = noiseBuf; const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220;
-  const g = actx.createGain(); g.gain.setValueAtTime(vol, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.4);
-  s.connect(f); f.connect(g); g.connect(actx.master); s.start(); s.stop(actx.currentTime + 0.5);
-}
-function honk() { if (player.vehicle) { beep(370, 0.4, 'square', 0.07); beep(440, 0.4, 'square', 0.06); scareNear(player.x, player.z, 25); } }
 
 // ---------------------------------------------------------------- yardımcılar
 let toastT = 0;
 function toast(s, dur = 2.2) { const t = $('toast'); t.textContent = s; t.style.opacity = 1; toastT = dur; }
 const clockStr = () => { const h = Math.floor(gameMin / 60) % 24, m = Math.floor(gameMin % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
-function scareNear(x, z, R) { for (const pd of peds.list) if (Math.hypot(pd.x - x, pd.z - z) < R) pd.flee = 4; }
+// ---------------------------------------------------------------- konuşma
+const nearPed = () => (player.vehicle || metro.mode || busy ? null : peds.nearest(player.x, player.z));
+function talk() { const pd = nearPed(); if (!pd) return; player.heading = Math.atan2(-(pd.x - player.x), -(pd.z - player.z)); peds.talk(pd); hudT = 0; }
+// yol tarifi için bilgiler: "120 metre ileride"
+function talkInfo() {
+  const rel = (x, z) => { const a = angDiff(camYaw, Math.atan2(-(x - player.x), -(z - player.z))); return Math.abs(a) < 0.7 ? 'ileride' : Math.abs(a) > 2.4 ? 'arka tarafta' : a > 0 ? 'sol tarafta' : 'sağ tarafta'; }, far = (d) => (d < 1000 ? Math.max(10, Math.round(d / 10) * 10) + ' m' : fmtD(d));
+  const g = missions.cur ? null : missions.nearestGiver(), h = hoods.at(player.x, player.z), o = { hood: h ? hoodLabel(h) : '', night: sky.night > 0.5, cloudy: weather > 0.55 }; if (g && g.d < 700) o.giver = { n: g.g.name, d: far(g.d), dir: rel(g.g.x, g.g.z) };
+  let b = null, bd = 1500; for (const e of metro.ents || []) { const d = Math.hypot(e.x - player.x, e.z - player.z); if (d < bd) { bd = d; b = e; } } if (b) o.metro = { n: metro.st[b.k].n, d: far(bd), dir: rel(b.x, b.z) }; return o;
+}
+// konuşma balonları: kişinin başının üstünde, en çok dört tane
+const bubs = Array.from({ length: 4 }, () => { const e = document.createElement('div'); e.className = 'bub'; e.hidden = true; $('bubs').append(e); return { e, pd: null, t: 0 }; }), bubV = new THREE.Vector3();
+function bubble(pd, text, dur) { let b = bubs.find((q) => q.pd === pd) || bubs.find((q) => !q.pd); if (!b) b = bubs.reduce((a, c) => (c.t < a.t ? c : a)); b.pd = pd; b.t = dur; b.e.textContent = text; b.e.hidden = false; b.w = b.e.offsetWidth; }
+function updateBubbles(dt) {
+  const W = innerWidth, H = innerHeight; for (const b of bubs) {
+    if (!b.pd) continue; b.t -= dt; if (b.t <= 0 || b.pd.gone || metro.mode) { b.pd = null; b.e.hidden = true; continue; }
+    const p = b.pd; bubV.set(p.x, p.y + p.look.sy * (/sit|tea/i.test(p.an.name) ? 1.45 : 1.98), p.z); const d = bubV.distanceTo(camera.position); bubV.project(camera); const off = bubV.z > 1 || d > 24 || Math.abs(bubV.x) > 1.05 || Math.abs(bubV.y) > 1.1; b.e.style.visibility = off ? 'hidden' : ''; if (off) continue;
+    const x = clamp((bubV.x + 1) / 2 * W, b.w / 2 + 6, W - b.w / 2 - 6), k = clamp(1.12 - d / 40, 0.72, 1); b.e.style.transform = `translate(${x.toFixed(1)}px,${((1 - bubV.y) / 2 * H).toFixed(1)}px) translate(-50%,-100%) scale(${k.toFixed(2)})`; b.e.style.opacity = Math.min(1, b.t * 4);
+  }
+}
 
 function collide(obj, r = 0.4) {
   let hit = null;
@@ -433,6 +435,7 @@ function travel(x, z, h, text, place) {
     player.x = x; player.z = z; await settle(x, z, 15000);
     const p = place && place(); if (p) { player.x = p.x; player.z = p.z; h = p.h ?? h; } else if (!place) { player.x = x; player.z = z; }
     if (!player.vehicle) { player.y = world.ground(player.x, player.z); player.vy = 0; player.heading = h; player.mesh.position.set(player.x, player.y, player.z); player.mesh.rotation.y = h; }
+    peds.fill(player.x, player.z);
     camYaw = h; camPitch = 0.2; lastLook = now; camInit = false; gpsT = 0; hoodSeen = null;
   }, text);
 }
@@ -456,7 +459,7 @@ function toggleVehicle() {
     if (world.insideBuilding(ex, ez)) { ex = v.x - fz * (v.T.W / 2 + 0.8); ez = v.z + fx * (v.T.W / 2 + 0.8); }
     player.x = ex; player.z = ez; player.y = world.ground(ex, ez, v.y + 1); player.vehicle = null; v.player = false; v.vx = v.vz = 0; v.speed = 0; v.brake = false;
     v.parked = v.parked || 'player';
-    player.mesh.visible = true; $('speedo').hidden = true; camDist = 5.5; headSpot.intensity = 0; if (eng) { eng.g.gain.value = 0; skid.gain.value = 0; }
+    player.mesh.visible = true; $('speedo').hidden = true; camDist = 5.5; headSpot.intensity = 0; snd.leaveCar();
     return;
   }
   let best = null, bd = 6.5;
@@ -464,15 +467,14 @@ function toggleVehicle() {
   if (!best) return;
   if (best.ai) {
     const [fx, fz] = best.fwd();
-    const pd = peds.spawn(0, 0, [best.x + fz * 2.4, best.z - fx * 2.4]);
-    if (pd) { pd.flee = 6; pd.speed = 2.4; }
-    toast(best.type === 'taxi' ? '“Abi taksimetre açık ama…”' : best.type === 'bus' ? '“Bu hat Etlik’e gitmiyor!”' : pick(['“Hayırdır kardeşim?!”', '“Arabam! Polis çağırıyorum!”', '“Bırak bırak, al senin olsun”']), 2);
+    const w = best.T.W / 2 + 0.9, sd = world.insideBuilding(best.x + fz * w, best.z - fx * w) ? -1 : 1;
+    peds.eject(best.x + fz * w * sd, best.z - fx * w * sd, best.x, best.z, best.type === 'taxi' ? 'Abi taksimetre açık ama!' : best.type === 'bus' ? 'Bu hat Etlik’e gitmiyor!' : '');
     best.ai = null; player.wanted = Math.min(3, player.wanted + 1);
   }
+  snd.unlock(); snd.enterCar(best, !best.parked);
   if (best.parked) { traffic.parkSlots.delete(best.parked); best.parked = null; }
   player.vehicle = best; best.player = true; best.vx = -Math.sin(best.heading) * best.speed; best.vz = -Math.cos(best.heading) * best.speed;
   player.mesh.visible = false; $('speedo').hidden = false; camDist = best.type === 'bus' ? 15 : best.type === 'van' ? 11 : 8.5;
-  audio();
 }
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -489,14 +491,14 @@ let gps = null, gpsT = 0, waypoint = null, hoodSeen = null;
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 const fmtD = (d) => d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
 const metro = new Metro(world, scene, Q, {
-  player, toast, beep, fade, travel, yaw: () => camYaw, look: (h, p) => { camYaw = h; camPitch = p; }, turn: (d) => { camYaw += d; },
-  rumble: (v) => { if (rum && Number.isFinite(v)) rum.gain.value = v ? rum.gain.value + (v * 0.5 - rum.gain.value) * 0.2 : 0; }, onMode: () => { hudT = 0; gpsT = 0; },
+  player, toast, fade, travel, yaw: () => camYaw, look: (h, p) => { camYaw = h; camPitch = p; }, turn: (d) => { camYaw += d; },
+  sfx: (k, o) => snd.play(k, { keep: true, ...o }), announce: (t, g) => snd.announce(t, g), train: (...a) => snd.train(...a), onMode: () => { hudT = 0; gpsT = 0; },
   ready: (x, z) => { const [cx, cz] = world.chunkOf(x, z), c = chunks.get(world.ckey(cx, cz)); return !!(c && c.terr) && world.tilesFor(x, z, 60).every((k) => tileLoaded.has(k)); },
 });
 const missions = new Missions(world, scene, {
-  player, dests, esc: escapeHtml, toast, beep, metro,
-  win: (r, extra) => { player.money += r; player.done = (player.done || 0) + 1; save(); toast(`GÖREV TAMAM\n+₺${r}${extra}`, 2.6); beep(660, 0.15); beep(880, 0.3, 'square', 0.1, 0.15); },
-  lose: (t) => { toast(t, 2.4); beep(200, 0.4, 'triangle'); },
+  player, dests, esc: escapeHtml, toast, sfx: (k, v, r) => snd.ui(k, v, r), metro,
+  win: (r, extra) => { player.money += r; player.done = (player.done || 0) + 1; save(); toast(`GÖREV TAMAM\n+₺${r}${extra}`, 2.6); snd.ui('bitti', 1.1); snd.ui('coin', 0.5, 1, 0.9); },
+  lose: (t) => { toast(t, 2.4); snd.ui('olmadi'); },
 });
 missionEl.addEventListener('pointerdown', (e) => { if (e.target.closest('.x')) { e.preventDefault(); if (missions.cur) missions.cancel(); else { waypoint = null; gps = null; } hudT = 0; } });
 // GPS'in o anki hedefi: görev > haritada seçilen nokta
@@ -713,7 +715,7 @@ $('bmclose').onclick = () => toggleMap();
 function updateFoot(dt) {
   const [f, s] = axes();
   const run = keys.ShiftLeft || keys.ShiftRight || input.run;
-  const sp = run ? 6.8 : 2.9;
+  const sp = run ? (player.boost > 0 ? 8.6 : 6.8) : 2.9; if (player.boost > 0) player.boost -= dt;
   const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = -fz, rz = fx;
   let mx = fx * f + rx * s, mz = fz * f + rz * s; const l = Math.hypot(mx, mz);
   let v = 0;
@@ -733,24 +735,23 @@ function updateFoot(dt) {
     if (d < c.T.L / 2 + 0.4) {
       const [cfx, cfz] = c.fwd(), along = dx * cfx + dz * cfz, side = dx * -cfz + dz * cfx;
       if (Math.abs(along) < c.T.L / 2 + 0.3 && Math.abs(side) < m) {
-        if (Math.abs(c.speed) > 4 && !c.player) { player.vy = 4; player.knock = 1.4; toast('Ayy!', 1); }
+        if (Math.abs(c.speed) > 4 && !c.player) { player.vy = 4; player.knock = 1.4; toast('Ayy!', 1); snd.at('bump', player.x, player.z, { vol: 0.9 }); }
         const push = m - Math.abs(side); player.x += -cfz * Math.sign(side) * push; player.z += cfx * Math.sign(side) * push;
       }
     }
   }
   const g = world.ground(player.x, player.z, player.y + 1.2);
-  if ((keys.Space || input.jump) && player.onGround) { player.vy = 4.8; player.onGround = false; }
+  if ((keys.Space || input.jump) && player.onGround) { player.vy = 4.8; player.onGround = false; snd.at('dur', player.x, player.z, { vol: 0.5 }); }
   player.vy -= 14 * dt; player.y += player.vy * dt;
-  if (player.y <= g) { player.y = g; player.vy = 0; player.onGround = true; }
+  if (player.y <= g) { if (!player.onGround && player.vy < -2.5) snd.at('inis', player.x, player.z, { vol: clamp(-player.vy / 9, 0.3, 1) }); player.y = g; player.vy = 0; player.onGround = true; }
   player.speed = v;
   animate(player.mesh, dt, player.onGround ? v : 0.2);
   player.mesh.position.set(player.x, player.y, player.z); player.mesh.rotation.y = player.heading;
 }
-let engineRpm = 0;
 function updateCar(dt) {
   const v = player.vehicle, [f, s] = axes();
   traffic.drive(v, dt, { f, s, hand: keys.Space || input.jump || input.brake }, collide);
-  if (v.lastHit > 6) { thump(Math.min(0.8, v.lastHit / 20)); toast(v.lastHit > 16 ? 'GÜM!' : 'Tak!', 0.7); v.damage += v.lastHit; }
+  if (v.lastHit > 6) { snd.crash(v.x, v.z, v.lastHit); if (v.lastHit > 10) peds.scare(v.x, v.z, 16); toast(v.lastHit > 16 ? 'GÜM!' : 'Tak!', 0.7); v.damage += v.lastHit; }
   // diğer araçlarla çarpışma
   for (const o of traffic.list) {
     if (o === v) continue; const dx = o.x - v.x, dz = o.z - v.z, d = Math.hypot(dx, dz), m = (v.T.W + o.T.W) / 2 + Math.min(v.T.L, o.T.L) * 0.25;
@@ -759,7 +760,7 @@ function updateCar(dt) {
       v.x -= nx * push * 0.6; v.z -= nz * push * 0.6; o.x += nx * push * 0.4; o.z += nz * push * 0.4;
       if (rel > 0) { v.vx -= nx * rel * 0.7; v.vz -= nz * rel * 0.7; }
       if (rel > 3) {
-        thump(Math.min(0.9, rel / 15)); o.crashT = 5;
+        snd.crash(v.x + dx / 2, v.z + dz / 2, rel); if (rel > 8) peds.scare(v.x, v.z, 18); o.crashT = 5;
         if (o.ai) { o.speed *= 0.3; toast(pick(['“Kör müsün kardeşim!”', '“Sigortan var mı senin?”', '“Ehliyeti nereden aldın?”', '“Allah’ım sen sabır ver”']), 1.6); }
       }
     }
@@ -767,25 +768,20 @@ function updateCar(dt) {
   // yaya çarpması
   const [fx, fz] = v.fwd();
   for (const pd of peds.list) {
-    if (pd.knock > 0) continue; const d = Math.hypot(pd.x - v.x, pd.z - v.z);
+    if (pd.knock > 0) continue; const d = Math.hypot(pd.x - v.x, pd.z - v.z), av = Math.abs(v.speed);
+    // önüne araba gelen kenara atlar
+    if (av > 6 && d < av * 0.8 + 4 && !(pd.jump > now)) { const sg = Math.sign(v.speed), ah = ((pd.x - v.x) * fx + (pd.z - v.z) * fz) * sg, sd = (pd.x - v.x) * -fz + (pd.z - v.z) * fx; if (ah > 0 && Math.abs(sd) < 1.8) { pd.jump = now + 3; if (Math.random() < 0.7) { const q = sd < 0 ? 1 : -1; peds.run(pd, pd.x - fz * q, pd.z + fx * q, 0.9); if (Math.random() < 0.5) peds.speak(pd, pick(LINES.scare), 1.3, 1); } } }
     if (d < v.T.L / 2 && Math.abs(v.speed) > 3) {
       const along = (pd.x - v.x) * fx + (pd.z - v.z) * fz, side = Math.abs((pd.x - v.x) * -fz + (pd.z - v.z) * fx);
       if (Math.abs(along) < v.T.L / 2 + 0.3 && side < v.T.W / 2 + 0.3) {
         pd.knock = 3.5; pd.vy = 2.5 + Math.abs(v.speed) * 0.12; pd.kx = v.vx * 0.6; pd.kz = v.vz * 0.6; v.vx *= 0.85; v.vz *= 0.85;
-        thump(0.3); toast(pick(['“Ayyy!”', '“Bak sen şuna!”', '“Belediyeye şikâyet edeceğim!”', '“Gözün kör mü?”']), 1.4); scareNear(pd.x, pd.z, 20);
+        snd.at('bump', pd.x, pd.z, { vol: 1 }); snd.voice('Ayy!', pd, 1); peds.scare(pd.x, pd.z, 20);
       }
     }
   }
   player.x = v.x; player.z = v.z; player.y = v.y;
   $('kmh').textContent = Math.round(Math.abs(v.speed) * 3.6);
-  if (eng) {
-    const sp = Math.abs(v.speed) * 3.6, gear = Math.min(5, Math.floor(sp / 28)), rpm = 900 + ((sp - gear * 28) / 28) * 4200 + (f > 0 ? 400 : 0);
-    engineRpm += (rpm - engineRpm) * Math.min(1, dt * 6);
-    const hz = engineRpm / 60 * (v.type === 'bus' ? 0.6 : 1);
-    eng.o1.frequency.value = hz; eng.o2.frequency.value = hz * 0.5; eng.f.frequency.value = 300 + engineRpm * 0.25;
-    eng.g.gain.value = 0.05 + Math.abs(f) * 0.05;
-    skid.gain.value = clamp((v.slip || 0) - 3, 0, 6) * 0.025;
-  }
+  snd.drive(dt, v.speed, v.speed < -0.5 ? -f : f, v.slip || 0);
   // gece farlar
   const lightsOn = headlights || sky.night > 0.4;
   headSpot.intensity = lightsOn ? 260 : 0;
@@ -891,7 +887,8 @@ function frame(ts) {
   // her bölüm ayrı korunur: birinde hata olursa oyun donmaz, çizim sürer
   if (started && !busy) { try { update(dt); } catch (e) { frameError('güncelleme', e); } guardState(); }
   try { stream(player.x, player.z, started ? (frameMs > 25 ? 3 : 6) : 24); } catch (e) { frameError('akış', e); }
-  if (!black) try { render(dt); updateMarker(); } catch (e) { frameError('çizim', e); }
+  if (!black) try { render(dt); updateMarker(); updateBubbles(dt); } catch (e) { frameError('çizim', e); }
+  if (started) try { updateSound(dt); } catch (e) { frameError('ses', e); }
   fpsN++; const pn = performance.now(); if (!fpsT) fpsT = pn; if (pn - fpsT > 1000) { frameMs = (pn - fpsT) / fpsN; $('fps').textContent = `${Math.round(fpsN * 1000 / (pn - fpsT))} FPS · ${qName}${AQ.scale < 0.99 ? ' · çözünürlük %' + Math.round(AQ.scale * 100) : ''}${AQ.step ? ' · oto ' + AQ.step : ''}`; fpsN = 0; fpsT = pn; }
   adapt(interval, performance.now() - fs);
 }
@@ -930,10 +927,23 @@ function updateTraffic(dt) {
     const moving = traffic.list.filter((v) => v.ai).length, parked = traffic.list.filter((v) => v.parked).length;
     if (moving < Q.cars) traffic.spawnMoving(player.x, player.z);
     if (parked < Q.parked) traffic.spawnParked(player.x, player.z);
-    if (peds.list.length < Q.peds) peds.spawn(player.x, player.z);
   }
+  // yolunu kapattığın sürücü bir süre sonra kornaya basar
+  for (const v of traffic.list) if (v.ai && Math.abs(v.speed) < 0.5) { const [fx, fz] = v.fwd(), dx = player.x - v.x, dz = player.z - v.z, ah = dx * fx + dz * fz; if (ah > 0 && ah < 11 && Math.abs(-dx * fz + dz * fx) < 2.6) { v.stuck = (v.stuck || 0) + dt; if (v.stuck > 2.2) { v.stuck = -Math.random() * 4; snd.carHorn(v.x, v.z, v.type); } } else if (v.stuck) v.stuck = 0; }
   peds.update(dt, player.x, player.z);
 }
+// ses: her karede dinleyici ve ortam
+const camF = new THREE.Vector3(); let stepK = 0, sndGreen = false, sndPeople = 0, greenT = 0;
+function updateSound(dt) {
+  camera.getWorldDirection(camF); snd.listen(camera.position.x, camera.position.z, camF.x, camF.z, dt);
+  const under = !!metro.mode, v = player.vehicle, sp = v ? Math.abs(v.speed) : 0;
+  greenT -= dt; if (greenT <= 0) { greenT = 0.5; sndGreen = !under && greenAt(player.x, player.z, 25); sndPeople = under ? metro.people.length * 1.6 : peds.list.reduce((n, p) => n + (Math.hypot(p.x - player.x, p.z - player.z) < 26 ? 1 : 0), 0); }
+  if (!v) { const k = Math.floor(player.mesh.userData.phase / Math.PI + 0.5); if (k !== stepK) { stepK = k; if (player.speed > 0.5 && (player.onGround || under)) { const run = player.speed > 3.5; snd.step(player.x, player.z, run, run ? 0.42 : 0.34, !under && !world.nearestRoad(player.x, player.z, 2.5) && greenAt(player.x, player.z, 0) ? 'cim' : 'tas'); } } }
+  if (!under) snd.traffic(traffic.list.filter((q) => q.ai), dt); else if (snd.cars.length) snd.traffic([], dt);
+  snd.ambient(dt, { night: sky.night, hour: gameMin / 60, weather, speed: sp, under, people: sndPeople, green: sndGreen });
+}
+const GREEN = new Set(['park', 'grass', 'wood', 'pitch', 'scrub', 'field', 'farm', 'cem', 'play']);
+function greenAt(x, z, m) { const [cx, cz] = world.chunkOf(x, z); for (const a of world.agrid.get(world.ckey(cx, cz)) || []) if (GREEN.has(a.k) && x > a.bb[0] - m && x < a.bb[2] + m && z > a.bb[1] - m && z < a.bb[3] + m && (m > 0 || pip(x, z, a.p))) return true; return false; }
 function update(dt) {
   if (metro.mode) metro.update(dt, axes(), keys.ShiftLeft || keys.ShiftRight || input.run);
   else {
@@ -958,7 +968,6 @@ function update(dt) {
     const moved = Math.abs(player.x - miniLast.x) + Math.abs(player.z - miniLast.z) > 0.2 || Math.abs(camYaw - miniLast.yaw) > 0.005;
     miniT = moved ? (IS_TOUCH ? 1 / 10 : 1 / 15) : 1 / 5; miniLast.x = player.x; miniLast.z = player.z; miniLast.yaw = camYaw; drawMinimap();
   }
-  if (amb) amb.gain.value = metro.mode ? 0.02 : 0.035 + (1 - sky.night) * 0.03;
 }
 const setText = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 function updateHud() {
@@ -973,11 +982,12 @@ function updateHud() {
     const r = world.nearestRoad(player.x, player.z, 14, (rr) => !!rr.n);
     setText('stname', r ? r.r.n : hn); setText('stsub', `${r ? hn + ' · ' : ''}Rakım ${Math.round(player.y + world.HMIN)} m`);
     // yeni mahalleye girince adını göster (sınırda gidip gelirken tekrarlama)
-    if (h !== hoodSeen) { hoodT += 0.25; if (hoodSeen === null || hoodT > 1) { hoodSeen = h; hoodT = 0; if (h) { setText('area', hn); $('area').classList.add('on'); areaT = 3; } } } else hoodT = 0;
+    if (h !== hoodSeen) { hoodT += 0.25; if (hoodSeen === null || hoodT > 1) { hoodSeen = h; hoodT = 0; if (h) { setText('area', hn); $('area').classList.add('on'); areaT = 3; snd.ui('semt', 0.55); } } } else hoodT = 0;
     if (!player.vehicle) {
       const d = metro.door(player.x, player.z);
       if (d) hint = `${IS_TOUCH ? 'METRO' : 'F'}: ${metro.st[d.e.k].n} metrosuna in (₺20)`;
       else if (traffic.list.some((v) => Math.hypot(v.x - player.x, v.z - player.z) < 6.5)) hint = IS_TOUCH ? 'BİN tuşuyla araca bin' : 'F ile araca bin';
+      const pd = nearPed(); if (pd && !IS_TOUCH && !d) hint = `E: ${pd.vendor ? 'simit al (₺15)' : 'konuş'}${hint ? ' · ' + hint : ''}`;
     }
   }
   const he = $('hint'); he.style.display = hint ? 'block' : 'none'; if (hint) setText('hint', hint);
@@ -988,6 +998,7 @@ function updateHud() {
       $('tbJ').hidden = v || P; $('tbR').hidden = v || T; $('tbB').hidden = $('tbH').hidden = !v; if (!v) input.brake = false; if (v || metro.mode) input.jump = false;
     }
   }
+  if (IS_TOUCH) { const pd = nearPed(); $('tbT').hidden = !pd; if (pd) setText('tbT', pd.vendor ? 'SİMİT' : 'KONUŞ'); }
   missionUI();
 }
 function metroHud(st) {
@@ -1005,7 +1016,7 @@ function render(dt) {
     if (post) { post.use(metro.scene); post.grade.uniforms.uSpeed.value = 0; post.render(dt, METRO_ENV); } else renderer.render(metro.scene, camera);
     return;
   }
-  updateCamera(dt);
+  updateCamera(dt); camera.updateMatrixWorld(); frus.setFromProjectionMatrix(frusM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); peds.render(camera);
   const env = sky.update(gameMin, camera, player, dt, weather);
   buildings.skyHor.value.setRGB(0.95, 1 - env.warm * 0.3, 1.05 - env.warm * 0.55).multiplyScalar(0.05 + env.day * 1.15); buildings.skyZen.value.setRGB(0.3, 0.52, 0.95).multiplyScalar(0.04 + env.day);
   buildings.setNight(env.night); props.setNight(env.night); traffic.night = env.night;
@@ -1062,17 +1073,19 @@ matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener?.('change',
 progress(1, 'Hazır! Keçiören seni bekliyor.');
 camYaw = player.heading;
 const sb = $('startbtn'); sb.hidden = false;
+// Worker'sız ortamda kalan sesler başlangıç ekranında üretilir (normalde boş döner)
+{ const id = setInterval(() => { if (started || snd.ready) return clearInterval(id); snd.pump(10); }, 40); }
 // başlangıç ekranındayken sahnedeki malzemeleri arka planda derle (ilk görüşte takılmasın)
 (async () => { for (let i = 0; i < 6 && !started; i++) { try { await renderer.compileAsync(scene, camera); } catch (e) {} await new Promise((r) => setTimeout(r, 1500)); } })();
 // başlangıç yeri seçimi (yüklenen yerden farklıysa OYNA'ya basınca oraya taşınır)
 let startSel = startAt; const markS = () => $('where').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.s === startSel)); $('where').hidden = false; markS();
 $('where').onclick = (e) => { const s = e.target.dataset?.s; if (!STARTS[s]) return; startSel = s; try { localStorage.setItem('geciorenStart', s); } catch (err) {} markS(); };
 sb.onclick = async () => {
-  if (started) return; $('loading').remove(); $('hud').hidden = false; if (IS_TOUCH) $('touch').hidden = false; started = true; audio(); AQ.t0 = performance.now();
+  if (started) return; $('loading').remove(); $('hud').hidden = false; if (IS_TOUCH) $('touch').hidden = false; started = true; snd.unlock(); peds.fill(player.x, player.z); AQ.t0 = performance.now();
   if (!IS_TOUCH) canvas.requestPointerLock?.()?.catch?.(() => {});
   if (startSel !== startAt) { const s = STARTS[startSel]; await goTo(s.x, s.z, startSel === 'senlik' ? 'Şenlik Mahallesi' : 'FTZ AVM', s.hood); }
   toast('GEÇİÖREN\'E HOŞ GELDİN', 2.5);
   if (SOFT_GPU) setTimeout(() => toast('Donanım hızlandırma kapalı:\noyun yavaş çalışabilir', 4), 3200);
 };
-window.__game = { world, player, traffic, peds, camera, scene, renderer, chunks, terrain, buildings, props, sky, post, THREE, toggleVehicle, setYaw: (y, p) => { camYaw = y; camPitch = p; lastLook = now + 1e6; }, setDist: (d) => { camDist = d; }, setTime: (m) => { gameMin = m; sky.lastEnv = -1e9; }, start: () => sb.onclick(), get started() { return started; }, AQ, setScale, degrade, drawMinimap, jobs: () => jobs.length + (active ? 1 : 0), stream, metro, missions, hoods, goTo, action, toggleMap, bm, Q, keys, input, get busy() { return busy; }, sim: (sec, dt = 0.05) => { for (let i = 0; i < sec / dt; i++) { if (busy) break; update(dt); } }, get gps() { return gps; }, get yaw() { return camYaw; }, setGps, selectHood, updateHud, startCar: () => startCar };
+window.__game = { snd, sound: (dt) => updateSound(dt), talk, honk, world, player, traffic, peds, camera, scene, renderer, chunks, terrain, buildings, props, sky, post, THREE, toggleVehicle, setYaw: (y, p) => { camYaw = y; camPitch = p; lastLook = now + 1e6; }, setDist: (d) => { camDist = d; }, setTime: (m) => { gameMin = m; sky.lastEnv = -1e9; }, start: () => sb.onclick(), get started() { return started; }, AQ, setScale, degrade, drawMinimap, jobs: () => jobs.length + (active ? 1 : 0), stream, metro, missions, hoods, goTo, action, toggleMap, bm, Q, keys, input, get busy() { return busy; }, sim: (sec, dt = 0.05) => { for (let i = 0; i < sec / dt; i++) { if (busy) break; update(dt); } }, get gps() { return gps; }, get yaw() { return camYaw; }, setGps, selectHood, updateHud, startCar: () => startCar };
 requestAnimationFrame(frame);

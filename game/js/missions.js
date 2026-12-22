@@ -25,7 +25,7 @@ const METRO = ['Dayıoğlu Kerem', 'Öğrenci Mert', 'Hatice Teyze'];
 const ORDER = ['teslimat', 'taksi', 'topla', 'yaris', 'metro', 'teslimat'];
 
 export class Missions {
-  // api: { player, dests, esc, toast, beep, win(text, ₺), lose(text), metro }
+  // api: { player, dests, esc, toast, sfx(ad, şiddet, hız), win(text, ₺), lose(text), metro }
   constructor(world, scene, api) {
     this.w = world; this.scene = scene; this.api = api;
     this.givers = []; this.cur = null; this.T = 0; this.t = 0; this.quiet = 0; this.routeVer = 0;
@@ -95,7 +95,7 @@ export class Missions {
   start(g) {
     const m = this.build(g); if (!m) { this.api.toast('Şu an iş yok,\nbiraz sonra uğra', 1.8); g.armed = false; return false; }
     this.cur = m; m.kind = g.type; m.giver = g.name; m.left = m.time;
-    this.api.toast(`${KIND[g.type].t.toLocaleUpperCase('tr')}\n${m.intro || g.name}`, 2.4); this.api.beep(520, 0.1); this.api.beep(780, 0.18, 'square', 0.08, 0.1);
+    this.api.toast(`${KIND[g.type].t.toLocaleUpperCase('tr')}\n${m.intro || g.name}`, 2.4); this.api.sfx('al');
     this.freeGiver(g); this.show(false); this.mark(); this.routeVer++;
     return true;
   }
@@ -180,7 +180,7 @@ export class Missions {
     this.beam.material.opacity = 0.18 + Math.sin(this.t * 3) * 0.06; this.ring.scale.setScalar(1 + Math.sin(this.t * 3) * 0.06);
     if (m.kind === 'topla') {
       for (const i of this.items) i.o.rotation.y += dt * 2.5;
-      if (!under) for (const i of [...this.items]) if (Math.hypot(i.x - P.x, i.z - P.z) < (v ? 3.2 : 1.9)) { i.o.removeFromParent(); this.items.splice(this.items.indexOf(i), 1); m.got++; this.api.beep(700 + m.got * 60, 0.12, 'triangle', 0.14); if (!this.items.length) return this.win(); }
+      if (!under) for (const i of [...this.items]) if (Math.hypot(i.x - P.x, i.z - P.z) < (v ? 3.2 : 1.9)) { i.o.removeFromParent(); this.items.splice(this.items.indexOf(i), 1); m.got++; this.api.sfx('topla', 1, Math.pow(2, Math.min(12, [0, 0, 2, 4, 5, 7, 9, 11, 12][Math.min(8, m.got)]) / 12)); if (!this.items.length) return this.win(); }
     } else if (m.kind === 'metro') {
       const M = this.api.metro; if (M.mode === 'platform' && M.k === m.station) return this.win();
     } else if (m.goal && !under) {
@@ -188,7 +188,7 @@ export class Missions {
       m.warn = m.car && !v ? 'Arabaya geri dön!' : '';
       if (d < (m.r || 9) && (!m.car || v)) {
         if (m.stop && Math.abs(v.speed) > 2) m.warn = 'Dur, yolcu insin';
-        else if (m.cps && m.ci < m.cps.length - 1) { m.ci++; m.goal = { x: m.cps[m.ci][0], z: m.cps[m.ci][1] }; this.mark(); this.routeVer++; this.api.beep(880, 0.1, 'triangle', 0.14); }
+        else if (m.cps && m.ci < m.cps.length - 1) { m.ci++; m.goal = { x: m.cps[m.ci][0], z: m.cps[m.ci][1] }; this.mark(); this.routeVer++; this.api.sfx('nokta', 0.8); }
         else return this.win();
       }
     }

@@ -81,11 +81,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #fade.on { opacity: 1; pointer-events: auto; }
 #fadetxt { font-size: clamp(20px, 5vmin, 34px); font-weight: 900; font-style: italic; color: #fff4e0; text-align: center; padding: 0 20px; }
 
-.fsb { position: absolute; right: calc(14px + var(--sr, 0px)); top: calc(14px + var(--st, 0px)); z-index: 2; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
+.fsb, .snd { position: absolute; right: calc(14px + var(--sr, 0px)); top: calc(14px + var(--st, 0px)); z-index: 2; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
   border-radius: 10px; border: 2px solid rgba(255,255,255,.35); background: rgba(0,0,0,.45); color: #fff; }
-.fsb:hover { background: rgba(0,0,0,.65); border-color: rgba(255,255,255,.6); }
-.fsb:focus-visible { outline: 3px solid #ffd84a; outline-offset: 2px; }
-.fsb svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.fsb:hover, .snd:hover { background: rgba(0,0,0,.65); border-color: rgba(255,255,255,.6); }
+.fsb:focus-visible, .snd:focus-visible { outline: 3px solid #ffd84a; outline-offset: 2px; }
+.fsb svg, .snd svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.snd { top: calc(66px + var(--st, 0px)); }
+.snd .no, .snd.off .on { display: none; } .snd.off .no { display: inline; } .snd.off { color: #ffb3a8; }
+#bubs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.bub { position: absolute; left: 0; top: 0; max-width: min(240px, 62vw); width: max-content; padding: 6px 11px; border-radius: 13px; background: rgba(255,255,255,.95); color: #15171b; font-size: 14px; font-weight: 600; line-height: 1.25; text-align: center; transform-origin: 50% 100%; will-change: transform; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.bub[hidden] { display: none; }
+.bub::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: rgba(255,255,255,.95); }
 .fsb .out, .isfs .fsb .in { display: none; }
 .isfs .fsb .out { display: inline; }
 
@@ -123,10 +129,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #tbF { right: calc(20px + var(--sr)); bottom: calc(108px + var(--sb)); background: rgba(255,216,74,.8); color: #17130a; }
 #tbJ, #tbB { right: calc(20px + var(--sr)); bottom: calc(22px + var(--sb)); }
 #tbR, #tbH { right: calc(106px + var(--sr)); bottom: calc(36px + var(--sb)); }
+#tbT { right: calc(106px + var(--sr)); bottom: calc(122px + var(--sb)); background: rgba(120,200,255,.8); color: #0b1a26; }
 #tbR.on { background: rgba(90,200,100,.75); }
 #tbM { right: calc(14px + var(--sr)); top: calc(70px + var(--st)); width: 56px; height: 56px; font-size: 10px; }
 @media (pointer: coarse) {
   :root { --map: clamp(100px, 31vmin, 136px); }
+  .snd { top: calc(134px + var(--st)); }
   #mapwrap { left: calc(12px + var(--sl)); top: calc(12px + var(--st)); }
   #street { left: calc(12px + var(--sl)); top: calc(20px + var(--st) + var(--map)); font-size: 14px; max-width: 46vw; }
   #street small { font-size: 12px; }
@@ -148,6 +156,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
   #speedo { bottom: calc(190px + var(--sb)); }
   #toast { top: 40%; }
 }
+/* alçak yatay ekran: hoparlör, BİN düğmesine değmesin diye HARİTA'nın soluna geçer */
+@media (pointer: coarse) and (max-height: 390px) { .snd { top: calc(76px + var(--st)); right: calc(78px + var(--sr)); } }
 @media (max-width: 720px) and (pointer: fine) {
   :root { --map: 120px; }
   #info { left: 16px; right: 16px; width: auto; top: calc(80px + var(--map)); }

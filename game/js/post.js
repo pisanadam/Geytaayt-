@@ -44,6 +44,8 @@ export function makePost(renderer, scene, camera, Q) {
     ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 0.8, scale: 1.2, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 4, rings: 2, samples: 8 });
     ao.blendIntensity = 0.8; // kalınlık fazla olunca yolun hafif kıvrımlarında koyu şeritler çıkıyordu
+    // kalabalık kemikleri kendi gölgelendiricisinde döner; normal geçişi onu ham duruşta çizerdi, o yüzden AO'da gizle
+    const hide = ao._overrideVisibility.bind(ao); ao._overrideVisibility = () => { hide(); for (const m of scene.children) if (m.userData.crowd && m.visible) { m.visible = false; ao._visibilityCache.push(m); } };
     composer.addPass(ao);
   }
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.1, 0.35, 2.0);
