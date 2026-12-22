@@ -12,7 +12,7 @@ const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 // renk yuvaları
 const S = { skin: 0, hair: 1, top: 2, bottom: 3, shoe: 4, dark: 5, accent: 6, lip: 7, sleeve: 8, leg: 9, white: 10, coat: 11, tan: 12, tea: 13, inner: 14 };
 // parça bayrakları (bit sırası)
-export const F = { longHair: 1, shortHair: 2, scarf: 4, cap: 8, beard: 16, stache: 32, skirt: 64, coat: 128, phone: 256, bag: 512, pack: 1024, cane: 2048, glass: 4096, specs: 8192, apron: 16384, shortSleeve: 32768 };
+export const F = { longHair: 1, shortHair: 2, scarf: 4, cap: 8, beard: 16, stache: 32, skirt: 64, coat: 128, phone: 256, bag: 512, pack: 1024, cane: 2048, glass: 4096, specs: 8192, apron: 16384, shortSleeve: 32768, vest: 65536 };
 const bit = (f) => Math.log2(f) + 1;
 
 // ---------------------------------------------------------------- geometri toplayıcı
@@ -119,6 +119,9 @@ function humanGeo(hi) {
   add(cyl(0.012, 0.012, 0.86, 6), 'loR', S.tan, bit(F.cane), T(-0.215, 0.45, -0.05));
   add(cyl(0.024, 0.019, 0.075, 7), 'loR', S.tea, bit(F.glass), T(-0.215, 0.875, -0.055));
   add(box(0.3, 0.62, 0.02), 'hips', S.white, bit(F.apron), T(0, 0.84, -0.13)); add(box(0.22, 0.3, 0.02), 'chest', S.white, bit(F.apron), T(0, 1.3, -0.118));
+  // polis: göğüs/sırt şeridi, omuz arması, kemer ve telsiz
+  add(lathe([[1.29, 0.176], [1.315, 0.183], [1.345, 0.189], [1.365, 0.191]], 0.66, hi ? 14 : 8), 'chest', S.white, bit(F.vest));
+  if (hi) { add(lathe([[1.0, 0.178], [1.05, 0.174]], 0.69, 12), 'hips', S.dark, bit(F.vest)); add(box(0.05, 0.1, 0.04), 'hips', S.dark, bit(F.vest), T(-0.17, 1.0, -0.03)); add(box(0.045, 0.09, 0.035), 'chest', S.dark, bit(F.vest), T(0.1, 1.4, -0.125)); add(box(0.05, 0.055, 0.012), 'chest', S.accent, bit(F.vest), T(-0.08, 1.4, -0.127)); add(box(0.07, 0.03, 0.02), 'head', S.white, bit(F.vest), T(0, 1.765, -0.122)); }
   return P;
 }
 
@@ -158,6 +161,11 @@ const HUMAN = {
   wave: [20, 1.3, (b, t) => { stand(b, 0, 0.5); reach(b, 'R', -0.4 + 0.1 * sn(t, 2), 1.82, -0.12, 0.9, -0.4, 0.1); b.head.rotation.x = 0.05; b.upL.rotation.z = 0.09; }],
   angry: [24, 1.2, (b, t) => { stand(b, t, 0.4); const g = 0.5 + 0.5 * sn(t, 2); reach(b, 'R', -0.18, 1.5 + 0.16 * g, -0.34, 0.6, -1, 0.1); reach(b, 'L', 0.36, 1.05 + 0.05 * g, -0.12, 0.7, 0, 0.7); b.chest.rotation.x = -0.12; b.head.rotation.x = 0.06 * sn(t, 2); }],
   shout: [36, 3.2, (b, t) => { stand(b, t, 0.6); const g = ss(0.08, 0.2, t) * (1 - ss(0.6, 0.72, t)); reach(b, 'L', 0.2 - 0.12 * g, 1.05 + 0.56 * g, -0.16 - 0.03 * g, 0.9, -0.5, 0.1); reach(b, 'R', -0.28, 1.1 + 0.06 * sn(t, 2), -0.3); b.head.rotation.x = 0.16 * g; }],
+  // kavga: gard, yumruk; polis: 'dur' işareti; tekme atan öfkeli sürücü
+  guard: [20, 0.9, (b, t) => { const g = sn(t); b.hips.position.y = 0.945 + 0.008 * sn(t, 2); b.hips.rotation.y = -0.35; b.thL.rotation.x = 0.28; b.shL.rotation.x = -0.3; b.thR.rotation.x = -0.18; b.shR.rotation.x = -0.32; b.ftR.rotation.x = 0.35; b.chest.rotation.x = -0.12; b.chest.rotation.y = 0.1; reach(b, 'L', 0.1, 1.5 + 0.02 * g, -0.34, 0.8, -1, 0); reach(b, 'R', -0.1, 1.46 - 0.02 * g, -0.22, 0.8, -1, 0); b.head.rotation.y = 0.25; b.head.rotation.x = -0.06; }],
+  punch: [20, 0.5, (b, t) => { const w = ss(0, 0.22, t) * (1 - ss(0.22, 0.36, t)), k = ss(0.22, 0.4, t) * (1 - ss(0.6, 1, t)); b.hips.position.y = 0.945; b.hips.rotation.y = -0.35 - 0.2 * w + 0.6 * k; b.thL.rotation.x = 0.32 + 0.1 * k; b.shL.rotation.x = -0.34; b.thR.rotation.x = -0.24; b.shR.rotation.x = -0.28; b.ftR.rotation.x = 0.4; b.chest.rotation.x = -0.12 - 0.14 * k; b.chest.rotation.y = 0.1 - 0.35 * w + 0.45 * k; reach(b, 'L', 0.12, 1.46, -0.24, 0.8, -1, 0); reach(b, 'R', -0.14 - 0.04 * w + 0.1 * k, 1.42 + 0.1 * k, -0.16 + 0.1 * w - 0.4 * k, 0.8, -0.8, 0); b.head.rotation.y = 0.25 - 0.3 * k; }],
+  halt: [24, 1.6, (b, t) => { stand(b, t, 0.4); b.thL.rotation.z = 0.09; b.thR.rotation.z = -0.09; reach(b, 'R', -0.12, 1.5 + 0.012 * sn(t, 2), -0.52, 0.8, -1, 0); reach(b, 'L', 0.2, 1.08, -0.1, 0.9, -0.2, 0.6); b.chest.rotation.x = -0.05; b.head.rotation.x = 0.03 * sn(t, 2); }],
+  stagger: [16, 0.6, (b, t) => { const k = 1 - ss(0.3, 1, t); stand(b, t, 0.4); b.chest.rotation.x = 0.28 * k; b.head.rotation.x = 0.32 * k; b.head.rotation.y = 0.4 * k; b.thR.rotation.x = -0.4 * k; b.shR.rotation.x = -0.25 * k; b.hips.position.y = 0.98 - 0.04 * k; reach(b, 'R', -0.04, 1.62 - 0.4 * (1 - k), -0.13, 0.9, -0.4, 0); b.upL.rotation.z = 0.7 * k + 0.09; }],
   cower: [20, 1.4, (b, t) => { b.hips.position.y = 0.72; b.thL.rotation.x = 1.0; b.thR.rotation.x = 0.8; b.shL.rotation.x = -1.6; b.shR.rotation.x = -1.4; b.ftL.rotation.x = 0.6; b.ftR.rotation.x = 0.6; b.chest.rotation.x = -0.45; b.head.rotation.x = -0.3; reach(b, 'L', 0.09, 1.78, -0.08 + 0.01 * sn(t, 4), 0.9, 0, -0.4); reach(b, 'R', -0.09, 1.78, -0.08, 0.9, 0, -0.4); }],
   sit: [36, 5.5, (b, t) => { sitLegs(b, 0.14); b.chest.rotation.x = -0.1 + 0.015 * sn(t, 2); reach(b, 'L', 0.17, 1.03, -0.3, 0.7, -0.5, 0.5); reach(b, 'R', -0.17, 1.03, -0.3, 0.7, -0.5, 0.5); b.head.rotation.y = 0.35 * sn(t); }],
   tea: [48, 8, (b, t) => { sitLegs(b, 0.12); const g = ss(0.45, 0.56, t) * (1 - ss(0.74, 0.86, t)); b.chest.rotation.x = -0.1; reach(b, 'R', -0.16 + 0.12 * g, 1.13 + 0.47 * g, -0.34 + 0.15 * g, 0.7, -0.8, 0.2); reach(b, 'L', 0.16, 1.05, -0.3, 0.7, -0.5, 0.5); b.head.rotation.x = 0.1 * g; b.head.rotation.y = 0.3 * sn(t) * (1 - g); }],
@@ -290,19 +298,20 @@ const SKIN = ['#e8bf9a', '#d9a77f', '#c68e63', '#b98458', '#f0cfb0', '#e0b48c'],
 const TOPS = ['#2b3a55', '#3d3d3d', '#7a2a2a', '#4a5a3a', '#7a6a50', '#1f1f22', '#5a7ea8', '#a8482f', '#e2ded4', '#3a4a5a', '#6a4a6a', '#c9a24a', '#b7b2a6', '#2f6b5a', '#c2566a', '#33558c', '#8c1f28', '#efe9dc'];
 const BOT = ['#22283a', '#2a2a2c', '#3a3530', '#1f2a44', '#4a4a4a', '#5a4a3a', '#30363d', '#2c3f63', '#6b5f4c', '#39507a'], SHOE = ['#1a1a1a', '#4a3a2a', '#d8d8d4', '#2b2b30', '#7a2a2a', '#5a5a5e'];
 const SCARF = ['#7a2a3a', '#2a3a5a', '#6a5a4a', '#3a5a4a', '#8a7a9a', '#c9b48a', '#4a3a5a', '#b06a5a', '#d9c7b8', '#25323f'], KID = ['#d8412f', '#2f7fd8', '#f0b429', '#3aa655', '#e86aa6', '#7a4fd0', '#ffffff', '#f07f2f'], BAG = ['#d9d9d9', '#f0c419', '#c1272d', '#1d6fb8', '#2e8b57', '#9b6b43'];
-// kind: man | woman | elder | granny | boy | girl | vendor
+// kind: man | woman | elder | granny | boy | girl | vendor | cop
 export function makeLook(seed, kind, add = 0, not = 0) {
   const R = (k) => hash(Math.floor(seed * 1e6) * 31 + k * 7919), P = (a, k) => a[Math.floor(R(k) * a.length)];
   const kid = kind === 'boy' || kind === 'girl', fem = kind === 'woman' || kind === 'granny' || kind === 'girl', old = kind === 'elder' || kind === 'granny';
   let f = 0, acc = P(BAG, 9), top = P(kid ? KID : TOPS, 3), bottom = P(BOT, 4);
   if (kind === 'man' || kind === 'vendor') { f |= F.shortHair; if (R(10) < 0.34) f |= F.beard; else if (R(10) < 0.62) f |= F.stache; if (R(11) < 0.32) f |= F.coat; else if (R(12) < 0.4) f |= F.shortSleeve; }
+  else if (kind === 'cop') { f |= F.cap | F.shortHair | F.vest; if (R(10) < 0.3) f |= F.stache; acc = '#16203a'; top = '#1c2b4d'; bottom = '#171d2c'; }
   else if (kind === 'elder') { f |= R(10) < 0.72 ? F.cap : F.shortHair; f |= R(11) < 0.75 ? F.stache : F.beard; if (R(12) < 0.7) f |= F.coat; if (R(13) < 0.3) f |= F.cane; if (R(14) < 0.4) f |= F.specs; acc = P(['#4a4038', '#3a3a3e', '#5d5648', '#2f3338'], 15); top = P(['#4a4640', '#3d4238', '#5a5248', '#39404c', '#6a5a48'], 16); }
   else if (kind === 'woman') { if (R(10) < 0.42) { f |= F.scarf; acc = P(SCARF, 15); if (R(11) < 0.6) f |= F.skirt; if (R(12) < 0.5) f |= F.coat; } else { f |= F.longHair; if (R(11) < 0.2) f |= F.skirt; if (R(12) < 0.3) f |= F.shortSleeve; else if (R(13) < 0.3) f |= F.coat; } if (R(14) < 0.12) f |= F.specs; }
   else if (kind === 'granny') { f |= F.scarf | F.skirt | F.coat; acc = P(SCARF, 15); if (R(13) < 0.4) f |= F.specs; }
   else { f |= fem ? F.longHair : F.shortHair; if (R(12) < 0.6) f |= F.shortSleeve; }
   if (R(17) < 0.14 && !fem && !old) f |= F.specs;
   f = (f | add) & ~not; const H = kid ? 0.62 + R(1) * 0.16 : (fem ? 0.915 + R(1) * 0.07 : 0.96 + R(1) * 0.09) * (old ? 0.965 : 1), w = kid ? 0.98 : old ? 1.06 + R(2) * 0.12 : 0.94 + R(2) * 0.17;
-  return { c: [pack(P(SKIN, 5)), pack(old ? P(GREY, 6) : P(HAIR, 6)), pack(kind === 'vendor' ? '#efe9dc' : top), pack(bottom)], a: [pack(P(SHOE, 7)), pack(acc), f, 0], sx: H * w, sy: H, hs: kid ? 1.28 : 1, flags: f, kid, fem, old, tall: 1.78 * H * (kid ? 1.06 : 1) };
+  return { c: [pack(P(SKIN, 5)), pack(old ? P(GREY, 6) : P(HAIR, 6)), pack(kind === 'vendor' ? '#efe9dc' : top), pack(bottom)], a: [pack(kind === 'cop' ? '#141416' : P(SHOE, 7)), pack(acc), f, 0], sx: H * w, sy: H, hs: kid ? 1.28 : 1, flags: f, kid, fem, old, tall: 1.78 * H * (kid ? 1.06 : 1) };
 }
 const FUR = [['#c9a06a', '#efe3cf', '#8a6238'], ['#2b2622', '#4a4038', '#151210'], ['#e9e4da', '#ffffff', '#b98a55'], ['#7a5a3c', '#cdb393', '#4a3524'], ['#8c8a86', '#dcdad6', '#5c5a57'], ['#d98f3e', '#f6e6cc', '#a8611f']];
 export function makeAnimal(seed, cat) {

@@ -11,7 +11,7 @@ const TYPES = {
   van: { L: 5.6, W: 2.0, wb: 3.4, wr: 0.36, body: [[-2.8, .38], [-2.82, 2.2], [-2.7, 2.42], [1.9, 2.42], [2.55, 1.45], [2.8, 1.1], [2.82, .5], [2.8, .38]], glass: [[-2.6, 1.42], [-2.6, 2.1], [1.85, 2.1], [2.45, 1.42]], mass: 2600, power: 7, top: 33 },
   bus: { L: 12, W: 2.5, wb: 6.2, wr: 0.5, body: [[-6, .45], [-6.02, 3.0], [-5.9, 3.12], [5.85, 3.12], [6.0, 2.95], [6.02, .45]], glass: [[-5.95, 1.35], [-5.95, 2.75], [5.97, 2.75], [5.97, 1.2]], mass: 11000, power: 4.5, top: 24 },
 };
-TYPES.taxi = { ...TYPES.sedan };
+TYPES.taxi = { ...TYPES.sedan }; TYPES.police = { ...TYPES.sedan, power: 13, top: 52, mass: 1500 };
 export const VTYPES = TYPES;
 
 const paintCache = new Map();
@@ -35,6 +35,19 @@ const plateTex = (() => {
 })();
 const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.4 });
 
+// polis: kapı yazısı + tepe lambası (yanık/sönük malzemeler bütün polis araçlarında ortaktır, aynı anda çakar)
+const copTex = (() => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#1240a0'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#f4f6f8'; g.fillRect(0, 0, 512, 9); g.fillRect(0, 119, 512, 9);
+  g.font = 'italic 900 92px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('POLİS', 256, 69); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+})();
+const copMat = new THREE.MeshStandardMaterial({ map: copTex, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
+const lampOff = [new THREE.MeshStandardMaterial({ color: '#5a0d10', roughness: 0.25 }), new THREE.MeshStandardMaterial({ color: '#0d1f66', roughness: 0.25 })];
+const lampOn = [new THREE.MeshStandardMaterial({ color: '#5a0d10', emissive: '#ff1420', roughness: 0.25 }), new THREE.MeshStandardMaterial({ color: '#0d1f66', emissive: '#1c5cff', roughness: 0.25 })];
+export const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const glowMat = ['#ff2430', '#2a66ff'].map((color) => new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+// saniyede iki kez yer değiştiren kırmızı/mavi (daha hızlı çakma ışığa duyarlı kişileri rahatsız eder)
+export function policeFlash(t, night) { const k = (t * 2) % 2; for (let i = 0; i < 2; i++) { const u = (k + i) % 2, a = u < 1 ? Math.min(1, u * 6, (1 - u) * 6) : 0; lampOn[i].emissiveIntensity = 0.3 + a * 5; glowMat[i].opacity = a * (0.5 + 0.5 * night); } }
+
 const geoCache = new Map();
 function profileGeo(pts, width, bevel) {
   const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]);
@@ -47,6 +60,19 @@ function profileGeo(pts, width, bevel) {
   return g;
 }
 function wheelArch(L, wb, wr) { return [-wb / 2, wb / 2]; }
+// ön ve arka cam: gövde profilinin eğimine oturan koyu paneller
+function windscreens(T) {
+  const P = [], N = [], B = T.body, yl = T.glass[0][1] + 0.05, yh = T.glass[1][1] - 0.02;
+  for (const s of [1, -1]) {
+    const at = (y) => { let b = null; for (let i = 0; i < B.length - 1; i++) { const [x0, y0] = B[i], [x1, y1] = B[i + 1]; if (y0 === y1 || (y - y0) * (y - y1) > 0) continue; const x = x0 + (x1 - x0) * (y - y0) / (y1 - y0); if (b === null || x * s > b * s) b = x; } return b; };
+    const ys = [yl, ...B.filter((p) => p[0] * s > 0 && p[1] > yl + 0.03 && p[1] < yh - 0.03).map((p) => p[1]).sort((a, b) => a - b), yh];
+    for (let i = 0; i < ys.length - 1; i++) {
+      const y0 = ys[i], y1 = ys[i + 1], x0 = at(y0), x1 = at(y1), l = Math.hypot(x1 - x0, y1 - y0), ny = -s * (x1 - x0) / l, nz = -s * (y1 - y0) / l, o = 0.068, h0 = T.W * 0.415, h1 = T.W * 0.39;
+      const v = (w, x, y) => [w, y + ny * o, -x + nz * o], a = v(-h0, x0, y0), b = v(h0, x0, y0), c = v(h1, x1, y1), d = v(-h1, x1, y1); for (const q of s > 0 ? [b, a, d, b, d, c] : [a, b, c, a, c, d]) { P.push(...q); N.push(0, ny, nz); }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); return g;
+}
 function bodyParts(type) {
   if (geoCache.has(type)) return geoCache.get(type);
   const T = TYPES[type], W = T.W;
@@ -66,7 +92,7 @@ function bodyParts(type) {
   }
   const full = pts.concat(bottom);
   const g = profileGeo(full, W, 0.07);
-  const glass = profileGeo(T.glass.map(([x, y], i) => [x + (i === 0 ? -0.03 : i === 3 ? 0.03 : 0), y + (i === 1 || i === 2 ? 0 : 0.01)]), W + 0.02, 0.05);
+  const glass = mergeGeos([profileGeo(T.glass.map(([x, y], i) => [x + (i === 0 ? -0.03 : i === 3 ? 0.03 : 0), y + (i === 1 || i === 2 ? 0 : 0.01)]), W + 0.02, 0.05), windscreens(T)]);
   // kapı/direk detayları (trim)
   const trim = [];
   const add = (gg) => trim.push(gg);
@@ -97,6 +123,12 @@ function bodyParts(type) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     out.taxiMat = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#fff', emissiveIntensity: 0.4 });
     out.taxi = new THREE.BoxGeometry(0.75, 0.22, 0.3); out.taxi.translate(0, T.body[4][1] + 0.12, -(T.body[4][0] + T.body[5][0]) / 2 * -1 * -1);
+  }
+  if (type === 'police') {
+    const side = [], y = 0.66, h = 0.42, w = 1.62; for (const s of [1, -1]) { const p = new THREE.PlaneGeometry(w, h); p.rotateY(s * Math.PI / 2); p.translate(s * (W / 2 + 0.012), y, 0); side.push(p); }
+    const hood = new THREE.PlaneGeometry(1.0, 0.25); hood.rotateX(-Math.PI / 2); hood.rotateY(Math.PI); hood.rotateX(-0.126); hood.translate(0, 0.985, -1.62); side.push(hood); out.livery = mergeGeos(side);
+    const ry = T.body[4][1] + 0.1; out.bar = mergeGeos([new THREE.BoxGeometry(1.16, 0.05, 0.26).translate(0, ry, 0.25), new THREE.BoxGeometry(0.16, 0.12, 0.24).translate(0, ry + 0.07, 0.25)]);
+    out.lamps = [-1, 1].map((s) => new THREE.BoxGeometry(0.46, 0.12, 0.24).translate(s * 0.33, ry + 0.07, 0.25)); out.lampY = ry + 0.1;
   }
   geoCache.set(type, out); return out;
 }
@@ -140,6 +172,8 @@ export class Vehicle {
     const plate = new THREE.Mesh(parts.plate, plateMat);
     grp.add(body, glass, trim, head, tail, plate);
     if (parts.taxi) grp.add(new THREE.Mesh(parts.taxi, parts.taxiMat));
+    if (parts.livery) { this.lamps = parts.lamps.map((g, i) => new THREE.Mesh(g, lampOff[i])); this.glow = glowMat.map((m, i) => { const s = new THREE.Sprite(m); s.position.set(i ? 0.33 : -0.33, parts.lampY, 0.25); s.scale.setScalar(2.6); s.visible = false; return s; }); grp.add(new THREE.Mesh(parts.livery, copMat), new THREE.Mesh(parts.bar, trimMat), ...this.lamps, ...this.glow); }
+    this.siren = false; this.flat = 0; this.pull = 0; this.out = null;
     this.wheels = [];
     this.parts = { body, glass, trim, head, tail, plate }; this.wheelMeshes = []; this._lod = -1;
     const wg = wheelGeo(T.wr), wgrp = new THREE.Group();
@@ -157,6 +191,7 @@ export class Vehicle {
     this.R = Math.max(T.W, T.L) * 0.5; this.ai = null; this.player = false; this.crashT = 0; this.brake = false; this.damage = 0;
     this.color = color;
   }
+  setSiren(on) { if (this.siren === on || !this.lamps) return; this.siren = on; this.lamps.forEach((m, i) => { m.material = (on ? lampOn : lampOff)[i]; }); this.glow.forEach((s) => { s.visible = on; }); }
   fwd() { return [-Math.sin(this.heading), -Math.cos(this.heading)]; }
   // mesafeye göre ayrıntı: uzak araçta küçük parçalar ve gölge kapanır
   lod(d, night) {
@@ -195,11 +230,11 @@ export class Vehicle {
 export class Traffic {
   constructor(world, scene, Q) {
     this.w = world; this.scene = scene; this.Q = Q; this.list = []; this.night = 0;
-    this.parkSlots = new Set();
+    this.parkSlots = new Set(); this.sirens = [];
   }
   add(type, color, x, z, h) { const v = new Vehicle(this, type, color, x, z, h); this.list.push(v); return v; }
-  randomType() { const r = Math.random(); return r < 0.16 ? 'taxi' : r < 0.22 ? 'van' : r < 0.25 ? 'bus' : r < 0.48 ? 'hatch' : r < 0.62 ? 'suv' : 'sedan'; }
-  colorFor(type) { return type === 'taxi' ? '#f3c316' : type === 'bus' ? '#2d5fa8' : type === 'van' ? (Math.random() < 0.6 ? '#f2f2f2' : '#f3c316') : CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)]; }
+  randomType() { const r = Math.random(); return r > 0.975 ? 'police' : r < 0.16 ? 'taxi' : r < 0.22 ? 'van' : r < 0.25 ? 'bus' : r < 0.48 ? 'hatch' : r < 0.62 ? 'suv' : 'sedan'; }
+  colorFor(type) { return type === 'police' ? '#f4f6f8' : type === 'taxi' ? '#f3c316' : type === 'bus' ? '#2d5fa8' : type === 'van' ? (Math.random() < 0.6 ? '#f2f2f2' : '#f3c316') : CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)]; }
 
   spawnMoving(px, pz, camDir) {
     const nodes = this.w.nodesNear(px, pz, 420);
@@ -244,7 +279,7 @@ export class Traffic {
   laneOff(v) { const r = v.ai.road; if (r.o) return r.w >= 9 ? r.w / 4 : 0; return Math.max(1.5, r.w / 4); }
   aiOrient(v, snap) {
     const a = v.ai, dx = a.to.x - a.from.x, dz = a.to.z - a.from.z, len = Math.hypot(dx, dz) || 1;
-    const lo = this.laneOff(v), rx = -dz / len, rz = dx / len;
+    const lo = this.laneOff(v) + v.pull, rx = -dz / len, rz = dx / len;
     // sağdan gidiş (+z güney, +x doğu): yön (dx,dz) için sağ = (-dz, dx)
     v.x = a.from.x + dx * a.t + rx * lo; v.z = a.from.z + dz * a.t + rz * lo;
     const h = Math.atan2(-dx, -dz);
@@ -253,6 +288,8 @@ export class Traffic {
   }
   updateAI(v, dt, player) {
     const a = v.ai;
+    // sürücü kavga için inmiş: araba yolda bekler
+    if (v.out) { if (v.out.gone || v.out.home !== v) v.out = null; else { v.speed = 0; v.brake = true; v.place(dt); return; } }
     if (v.crashT > 0) { v.crashT -= dt; v.speed *= 0.9; v.brake = true; v.place(dt); return; }
     let target = a.cruise;
     // virajda yavaşla
@@ -266,6 +303,9 @@ export class Traffic {
         if (a.to.deg >= 3 && turn > 0.3) target = Math.min(target, 7);
       }
     }
+    // siren duyunca sağa yanaş, yol ver
+    let pull = 0; for (const s of this.sirens) if (s !== v && Math.hypot(s.x - v.x, s.z - v.z) < 34) { pull = 1; target = Math.min(target, 2.5); break; }
+    v.pull += (pull * 1.3 - v.pull) * Math.min(1, dt * 1.6);
     const [fx, fz] = v.fwd();
     const obst = (ox, oz, len, wid) => { const dx = ox - v.x, dz = oz - v.z, ah = dx * fx + dz * fz, sd = Math.abs(dx * -fz + dz * fx); return ah > 0 && ah < len && sd < wid ? ah : -1; };
     for (const o of this.list) {
@@ -312,7 +352,8 @@ export class Traffic {
     const onGround = v.y <= w.ground(v.x, v.z, v.y + 1) + 0.12;
     let accel = 0;
     if (onGround) {
-      const top = T.top;
+      const top = T.top * (v.flat ? 0.3 : 1);
+      if (v.flat && Math.abs(fwdV) > top) fwdV -= Math.sign(fwdV) * 7 * dt; // patlak lastik
       if (inp.f > 0) accel = fwdV < -0.5 ? 16 : T.power * inp.f * (1 - clamp(fwdV / top, 0, 1) ** 2);
       else if (inp.f < 0) accel = fwdV > 0.5 ? -16 * -inp.f : -5 * -inp.f * (fwdV > -10 ? 1 : 0);
       else accel = -Math.sign(fwdV) * Math.min(Math.abs(fwdV) / dt, 1.4 + Math.abs(fwdV) * 0.02);

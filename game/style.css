@@ -31,6 +31,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #loading .keys { font-size: 13px; opacity: .8; line-height: 1.9; max-width: 720px; }
 #loading .keys b { background: rgba(0,0,0,.4); padding: 1px 6px; border-radius: 4px; }
 
+/* telefonda klavye tuşları yazılmaz; alçak ekranda her şey sığsın */
+@media (pointer: coarse) { #loading .keys { display: none; } }
+@media (max-height: 620px) { #loading .inner { gap: 6px; padding: 8px; } #loading .logo { font-size: clamp(30px, 11vh, 60px); } #loading .sub { display: none; } #loading .bar { margin-top: 4px; } #startbtn { font-size: 22px; padding: 6px 48px; min-height: 48px; margin-bottom: 6px; } #loading .keys { line-height: 1.6; } }
+@media (max-height: 420px) { .opts { font-size: 13px; } .opts button { min-height: 40px; padding: 6px 13px; } }
+
 /* ---- oyun ekranı: harita ve görev üstte, joystick ve düğmeler altta ---- */
 :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --map: 190px; }
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
@@ -61,6 +66,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #stats { position: absolute; right: calc(68px + var(--sr)); top: calc(12px + var(--st)); text-align: right; }
 #money { font-size: 32px; line-height: 1.1; font-weight: 900; color: #8fe08f; font-variant-numeric: tabular-nums; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000; }
 #clock { font-size: 16px; font-weight: 700; text-shadow: 2px 2px 0 #000; }
+#stars { display: flex; gap: 2px; justify-content: flex-end; margin-top: 4px; } #stars[hidden] { display: none; }
+#stars i { width: 25px; height: 25px; } #stars svg { width: 100%; height: 100%; display: block; fill: rgba(0,0,0,.35); stroke: rgba(255,255,255,.5); stroke-width: 1.6; stroke-linejoin: round; }
+#stars .on svg { fill: #ffd84a; stroke: #1a1206; } #stars.lost .on { animation: yb 1s steps(1) infinite; } @keyframes yb { 50% { opacity: .25; } }
+#mapwrap.pol { animation: pol 1.4s ease-in-out infinite; } @keyframes pol { 0%, 100% { box-shadow: 0 0 0 3px rgba(0,0,0,.75), 0 0 0 6px #ff2b38, 0 6px 18px rgba(0,0,0,.5); } 50% { box-shadow: 0 0 0 3px rgba(0,0,0,.75), 0 0 0 6px #2f6bff, 0 6px 18px rgba(0,0,0,.5); } }
+@media (prefers-reduced-motion: reduce) { #mapwrap.pol, #stars.lost .on { animation: none; } #stars.lost .on { opacity: .5; } }
+#hurt { position: absolute; inset: 0; opacity: 0; transition: opacity .35s; background: radial-gradient(ellipse at center, rgba(160,0,0,0) 45%, rgba(170,0,0,.75) 100%); }
 #speedo { position: absolute; right: calc(24px + var(--sr)); bottom: calc(22px + var(--sb)); font-size: 52px; font-weight: 900; font-style: italic; text-shadow: 3px 3px 0 #000; font-variant-numeric: tabular-nums; }
 #speedo small { font-size: 16px; margin-left: 4px; }
 #toast { position: absolute; left: 50%; top: 30%; width: 92vw; transform: translateX(-50%); font-size: clamp(20px, 4.6vmin + 6px, 32px); font-weight: 900; font-style: italic; color: #ffd84a;
@@ -79,7 +90,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #mkarr::after { content: ""; position: absolute; left: 21px; top: -8px; border: 8px solid transparent; border-left: 12px solid #fff; border-right: 0; filter: drop-shadow(0 0 2px #000); }
 #fade { position: fixed; inset: 0; z-index: 12; background: #05070b; opacity: 0; pointer-events: none; transition: opacity .25s; display: grid; place-content: center; }
 #fade.on { opacity: 1; pointer-events: auto; }
-#fadetxt { font-size: clamp(20px, 5vmin, 34px); font-weight: 900; font-style: italic; color: #fff4e0; text-align: center; padding: 0 20px; }
+#fadetxt { font-size: clamp(20px, 5vmin, 34px); font-weight: 900; font-style: italic; color: #fff4e0; text-align: center; padding: 0 20px; white-space: pre-line; }
 
 .fsb, .snd { position: absolute; right: calc(14px + var(--sr, 0px)); top: calc(14px + var(--st, 0px)); z-index: 2; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
   border-radius: 10px; border: 2px solid rgba(255,255,255,.35); background: rgba(0,0,0,.45); color: #fff; }
@@ -92,6 +103,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 .bub { position: absolute; left: 0; top: 0; max-width: min(240px, 62vw); width: max-content; padding: 6px 11px; border-radius: 13px; background: rgba(255,255,255,.95); color: #15171b; font-size: 14px; font-weight: 600; line-height: 1.25; text-align: center; transform-origin: 50% 100%; will-change: transform; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
 .bub[hidden] { display: none; }
 .bub::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: rgba(255,255,255,.95); }
+.bub.mad { background: rgba(255,236,228,.97); color: #8c1208; font-weight: 800; } .bub.mad::after { border-top-color: rgba(255,236,228,.97); }
 .fsb .out, .isfs .fsb .in { display: none; }
 .isfs .fsb .out { display: inline; }
 
@@ -129,7 +141,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
 #tbF { right: calc(20px + var(--sr)); bottom: calc(108px + var(--sb)); background: rgba(255,216,74,.8); color: #17130a; }
 #tbJ, #tbB { right: calc(20px + var(--sr)); bottom: calc(22px + var(--sb)); }
 #tbR, #tbH { right: calc(106px + var(--sr)); bottom: calc(36px + var(--sb)); }
-#tbT { right: calc(106px + var(--sr)); bottom: calc(122px + var(--sb)); background: rgba(120,200,255,.8); color: #0b1a26; }
+#tbP { right: calc(106px + var(--sr)); bottom: calc(122px + var(--sb)); background: rgba(214,60,44,.72); }
+#tbT { right: calc(192px + var(--sr)); bottom: calc(108px + var(--sb)); background: rgba(120,200,255,.8); color: #0b1a26; }
 #tbR.on { background: rgba(90,200,100,.75); }
 #tbM { right: calc(14px + var(--sr)); top: calc(70px + var(--st)); width: 56px; height: 56px; font-size: 10px; }
 @media (pointer: coarse) {
@@ -141,7 +154,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
   #info { left: calc(26px + var(--sl) + var(--map)); top: calc(12px + var(--st)); width: min(400px, calc(100vw - var(--map) - 236px - var(--sl) - var(--sr))); }
   #mission { font-size: 13px; padding: 7px 8px 7px 9px; } #mission img { width: 28px; height: 28px; } #mission .t { font-size: 12px; }
   #mission .x { width: 40px; height: 40px; }
-  #money { font-size: 24px; } #clock { font-size: 13px; }
+  #money { font-size: 24px; } #clock { font-size: 13px; } #stars { margin-top: 2px; } #stars i { width: 18px; height: 18px; }
   #speedo { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(18px + var(--sb)); font-size: 34px; }
   #hint { bottom: calc(66px + var(--sb)); font-size: 14px; max-width: min(46vw, 340px); }
   #area { bottom: 36%; }
@@ -151,7 +164,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-f
   /* dikey ekran: görev paneli haritanın altında, ipucu düğmelerin üstünde */
   #info { left: calc(12px + var(--sl)); right: calc(12px + var(--sr)); top: calc(62px + var(--st) + var(--map)); width: auto; }
   #street { max-width: 88vw; }
-  #hint { bottom: calc(200px + var(--sb)); max-width: 84vw; }
+  #tbT { right: calc(20px + var(--sr)); bottom: calc(194px + var(--sb)); }
+  #hint { bottom: calc(278px + var(--sb)); max-width: 84vw; }
   #area { bottom: 34%; }
   #speedo { bottom: calc(190px + var(--sb)); }
   #toast { top: 40%; }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Geçiören</title>
-<meta name="claude:search" content="Ankara Keçiören ilçesinin tamamının gerçek harita ve yükseklik verisiyle kurulduğu, tarayıcıda oynanan 3D açık dünya oyunu. Yürü, arabaya bin, trafikte sür, metroya binip duraklar arasında yolculuk et, 51 mahallede görev yap; gün batımı, gece ışıkları ve gerçekçi gölgeler var. Apartmanlar, balkonlar, camiler ve parodi mağaza tabelalarıyla şehir sandbox ve sürüş oyunu.">
+<meta name="claude:search" content="Ankara Keçiören ilçesinin tamamının gerçek harita ve yükseklik verisiyle kurulduğu, tarayıcıda oynanan 3D açık dünya oyunu. Yürü, arabaya bin, trafikte sür, metroya binip duraklar arasında yolculuk et, 51 mahallede görev yap, aranma yıldızı kazanıp polisten kaç; gün batımı, gece ışıkları ve gerçekçi gölgeler var. Apartmanlar, balkonlar, camiler ve parodi mağaza tabelalarıyla şehir sandbox ve sürüş oyunu.">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }</script>
 </head>
@@ -26,10 +26,14 @@
       <span>Başlangıç:</span>
       <button type="button" data-s="senlik">Şenlik Mahallesi</button><button type="button" data-s="ftz">FTZ AVM</button>
     </div>
+    <div id="swear" class="opts" hidden>
+      <span>Sokak ağzı (küfür):</span>
+      <button type="button" data-k="1">Açık</button><button type="button" data-k="0">Kapalı</button>
+    </div>
     <button id="startbtn" hidden>OYNA</button>
     <div class="keys">
-      <b>WASD</b> yürü / sür · <b>Fare</b> bak · <b>Shift</b> koş · <b>Boşluk</b> zıpla / el freni · <b>F</b> araca / metroya bin, in · <b>E</b> konuş<br>
-      <b>M</b> harita ve mahalleler · <b>X</b> görevi bırak · <b>H</b> korna · <b>L</b> farlar · <b>C</b> kamera · <b>T</b> saati ilerlet · <b>O</b> tam ekran · <b>N</b> ses · <b>Esc</b> fareyi bırak
+      <b>WASD</b> yürü / sür · <b>Fare</b> bak · <b>Shift</b> koş · <b>Boşluk</b> zıpla / el freni · <b>F</b> araca / metroya bin, in · <b>E</b> konuş · <b>Q</b> / <b>sol tık</b> yumruk<br>
+      <b>M</b> harita ve mahalleler · <b>X</b> görevi bırak · <b>H</b> korna / siren · <b>L</b> farlar · <b>C</b> kamera · <b>T</b> saati ilerlet · <b>O</b> tam ekran · <b>N</b> ses · <b>Esc</b> fareyi bırak
     </div>
   </div>
   <button class="fsb" type="button" aria-label="Tam ekran" title="Tam ekran (O)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="out" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
@@ -38,6 +42,7 @@
 <div id="hud" hidden>
   <button class="fsb" type="button" aria-label="Tam ekran" title="Tam ekran (O)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="out" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
   <button class="snd" type="button" aria-label="Sesi kapat" title="Sesi kapat (N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="no" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+  <div id="hurt"></div>
   <div id="bubs"></div>
   <div id="mapwrap"><canvas id="minimap" width="440" height="440"></canvas></div>
   <div id="street"><span id="stname"></span><small id="stsub"></small></div>
@@ -45,7 +50,7 @@
     <div id="mission"></div>
     <div id="metrohud" hidden><div id="mline"></div><div id="mtext"></div></div>
   </div>
-  <div id="stats"><div id="money">₺0</div><div id="clock"></div></div>
+  <div id="stats"><div id="money">₺0</div><div id="clock"></div><div id="stars" role="img" hidden><i><svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg></i><i><svg viewBox="0 0 24 24"><path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5L7 14.3l-5.3-5 7.2-.9z"/></svg></i></div></div>
   <div id="speedo" hidden><span id="kmh">0</span><small>km/s</small></div>
   <div id="mk" hidden><img id="mkimg" alt=""><span id="mktxt"></span><i id="mkarr"></i></div>
   <div id="area"></div>
@@ -78,6 +83,7 @@
   <button class="tb" id="tbM">HARİTA</button>
   <button class="tb" id="tbH">KORNA</button>
   <button class="tb" id="tbB">FREN</button>
+  <button class="tb" id="tbP">VUR</button>
   <button class="tb" id="tbT" hidden>KONUŞ</button>
 </div>
 

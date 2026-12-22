@@ -298,7 +298,8 @@ export class World {
     return best;
   }
   // A* rota (GPS) — ikili yığın ile
-  route(ax, az, bx, bz) {
+  // maxIt: kısa yol arayanlar (polis) için üst sınır; ulaşılamayan hedefte bütün ilçeyi taramasın
+  route(ax, az, bx, bz, maxIt = 200000) {
     const s = this.nearestNode(ax, az), t = this.nearestNode(bx, bz, 600);
     if (!s || !t) return null;
     const g = new Map([[s, 0]]), came = new Map(), closed = new Set();
@@ -307,7 +308,7 @@ export class World {
     const push = (it) => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
     let it = 0;
-    while (heap.length && it++ < 200000) {
+    while (heap.length && it++ < maxIt) {
       const [, cur] = pop();
       if (cur === t) break;
       if (closed.has(cur)) continue; closed.add(cur);

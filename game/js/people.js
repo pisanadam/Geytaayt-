@@ -155,6 +155,12 @@ export function animate(p, dt, v, mode = 'walk') {
     u.idle = (u.idle || 0) + dt; b.chest.rotation.x = Math.sin(u.idle * 1.6) * 0.02;
   }
 }
+// yumruk (k: 0 gard → 1 kol uzanmış), teslim (eller yukarı): yürüme pozunun üstüne kollar yazılır
+export function punchPose(p, k, side) {
+  const b = p.userData.bones, A = side ? 'R' : 'L', B = side ? 'L' : 'R'; b['up' + A].rotation.x = 0.55 + 0.98 * k; b['lo' + A].rotation.x = 2.05 * (1 - k) + 0.06; b['up' + B].rotation.x = 0.75; b['lo' + B].rotation.x = 2.0;
+  b.upL.rotation.z = 0.06; b.upR.rotation.z = -0.06; b.chest.rotation.y = (side ? 1 : -1) * (0.45 * k - 0.15); b.chest.rotation.x = -0.1 - 0.1 * k;
+}
+export function handsUp(p) { const b = p.userData.bones; b.upL.rotation.x = b.upR.rotation.x = 2.55; b.loL.rotation.x = b.loR.rotation.x = 0.5; b.upL.rotation.z = 0.3; b.upR.rotation.z = -0.3; b.chest.rotation.y = 0; }
 export function pose(p, kind, t) {
   const b = p.userData.bones;
   if (kind === 'fall') { b.upL.rotation.z = 1.2; b.upR.rotation.z = -1.2; b.thL.rotation.x = 0.4; b.thR.rotation.x = -0.2; b.shL.rotation.x = 0.5; }

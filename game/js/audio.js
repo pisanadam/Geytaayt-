@@ -131,6 +131,18 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
       if (sp > 2.5) s.mv = true; else if (s.mv && sp < 0.3) { s.mv = false; if (v.type === 'bus') this.at('air', v.x, v.z, { vol: 0.5 }); }
     }
   }
+  // ---------- siren ve helikopter ----------
+  // list: sireni açık araçlar; me: oyuncunun kullandığı polis arabası; hel: { x, z, y } ya da null
+  sirens(list, me, hel, dt) {
+    if (!this.on) return; this.srT = (this.srT || 0) - dt; const S = this.sir ??= [];
+    if (this.srT <= 0) { this.srT = 0.35; const near = list.map((v) => [v === me ? 0 : Math.hypot(v.x - this.L.x, v.z - this.L.z), v]).filter((a) => a[0] < 230).sort((a, b) => a[0] - b[0]).slice(0, this.low ? 2 : 3).map((a) => a[1]); for (let i = S.length - 1; i >= 0; i--) if (!near.includes(S[i].v)) { S[i].a.free(0.1); S[i].b.free(0.1); S.splice(i, 1); } for (const v of near) if (!S.some((s) => s.v === v)) S.push({ v, a: new Loop(this, 'siren', 'sfx'), b: new Loop(this, 'siren2', 'sfx'), k: rnd(0.95, 1.06), m: Math.random() * 9, w: 1 }); }
+    for (const s of S) {
+      const v = s.v, own = v === me, q = this.spat(v.x, v.z, 12), dx = (v.x - this.L.x) / q.d, dz = (v.z - this.L.z) / q.d, dop = own ? 1 : clamp(340 / (340 + ((v.vx || 0) - this.L.vx) * dx + ((v.vz || 0) - this.L.vz) * dz), 0.86, 1.16); s.m += dt; const yelp = q.d < 45 && s.m % 9 > 5 ? 1 : 0; s.w += ((yelp ? 0 : 1) - s.w) * Math.min(1, dt * 9);
+      const g = own ? 0.2 : 12 / (12 + Math.max(0, q.d - 12)) * clamp((230 - q.d) / 70, 0, 1) * 0.34 / Math.sqrt(S.length), lp = own ? 5200 : Math.max(900, q.lp); s.a.set(g * s.w, s.k * dop, lp, own ? 0 : q.pan); s.b.set(g * (1 - s.w), s.k * dop, lp, own ? 0 : q.pan);
+    }
+    const H = this.hel ??= new Loop(this, 'heli', 'sfx'); if (hel) { const q = this.spat(hel.x, hel.z, 30), d = Math.hypot(q.d, hel.y); H.set(26 / (26 + d) * clamp((320 - d) / 120, 0, 1) * 0.75, 1, clamp(7000 * Math.exp(-d / 110), 500, 7000), q.pan * 0.7); } else H.set(0);
+  }
+  quiet() { for (const s of this.sir || []) { s.a.free(0.1); s.b.free(0.1); } if (this.sir) this.sir.length = 0; this.hel?.free(0.15); }
   // ---------- metro treni ----------
   train(near, v, acc, ride, m) { this.trn = { near, v, acc, ride, m }; }
   // ---------- ortam ----------

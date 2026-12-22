@@ -26,6 +26,13 @@
 - Kaldırımda yürüyenler, ayakta sohbet edenler, telefonla konuşanlar; kahvehane önünde çay içenler, simitçi, pazar tezgâhı, durakta/kuyrukta bekleyenler, bankta oturan yaşlılar, top oynayan çocuklar, kediler ve köpekler. Sahneler gerçek yerlere (kafe, dükkân, park, okul, metro girişi) göre kurulur ve saate göre değişir
 - **E** (telefonda KONUŞ) ile konuşulur: selam verir, yol tarif eder, en yakın metroyu söyler. Simitçiden ₺15'e simit alınır, 60 sn daha hızlı koşulur
 - Korna ve tehlikeli sürüşten kaçarlar, üstlerine gelen arabanın önünden atlarlar
+- Kızınca Türkçe söverler: çarpınca, korna çalınca, ezilme tehlikesi atlatınca, arabası çalınınca. Üstelersen cesur olanlar kavgaya girer, ötekiler kaçar; çarptığın arabanın sürücüsü inip üstüne yürür. Çocuklar küfretmez, zarar görmez. Başlangıç ekranındaki **Sokak ağzı** ayarı küfürleri kapatır
+
+## Polis
+- Suç işledikçe sağ üstte 1–5 **aranma yıldızı** çıkar: yumruk, yayaya çarpma, araba çalma, polise saldırma…
+- Sirenli arabalar yol ağından gelir, yaya kalınca polisler inip kovalar. 3 yıldızda barikat ve çivi (lastik patlatır), 4 yıldızda helikopter (gece projektörlü) gelir
+- Polis seni bir süre göremezse yıldızlar yanıp söner ve arama biter; sokak aralarına kaçmak ya da metroya inmek işe yarar
+- Yakalanınca en yakın gerçek karakola götürülür, ceza ödersin. Can (haritanın altındaki yay) biterse en yakın hastaneye kaldırılırsın
 
 ## Ses
 - Hazır ses dosyası yoktur; hepsi oyunda sentezlenir: devir ve vitese göre değişen motor (benzinli/dizel), lastik, rüzgâr, korna, çarpma, kapı, marş, zemine göre ayak sesi, şehir/gece ortamı, kuş, cırcır böceği, metro (ray, fren, kapı, anons)
@@ -47,7 +54,7 @@ Trafik ve yayalar, araca binme (sahibi pek sevinmez), GPS rotası, mini harita, 
 - **Metro:** mavi **M** girişinden inilir (₺20), peronda beklenir, açık kapıdan yürüyerek ya da F ile binilir. Trendeyken Boşluk / ATLA sonraki durağa geçer; peronun ucundaki merdivenden yeryüzüne çıkılır
 - **Telefon:** harita solda üstte, joystick solda altta; düğmeler duruma göre değişir (yaya, araç, peron, tren)
 
-**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca/metroya bin, in, görev al · **E** konuş / simit al · **N** ses aç/kapat · **X** görevi iptal et · **M** harita · **H** korna · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava · **O** tam ekran (sağ üstteki düğme de var)
+**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca/metroya bin, in, görev al · **E** konuş / simit al · **Q** ya da **sol tık** yumruk · **N** ses aç/kapat · **X** görevi iptal et · **M** harita · **H** korna (polis arabasında siren) · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava · **O** tam ekran (sağ üstteki düğme de var)
 
 ## Çalıştırmak
 ```
