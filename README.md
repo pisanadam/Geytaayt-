@@ -19,11 +19,14 @@
 - Cephe atlası: pencereler (perde), balkon kapıları, dükkân vitrinleri, kepenkler, apartman girişleri; gece yanan pencereler
 - Balkonlar (demir korkuluk, dolu, cam balkon), klimalar, kiremit kırma çatılar, çatıda güneş enerjili su ısıtıcıları, su depoları, çanak antenler
 - Sokak lambaları (gece sodyum ışığı), ağaçlar, bordürler, köprüler
-- Kaporta parlaklığı olan araçlar (sedan, hatchback, SUV, minibüs, otobüs, taksi), iskeletli ve animasyonlu insanlar
+- Kaporta parlaklığı olan araçlar (sedan, hatchback, SUV, minibüs, otobüs, taksi)
+- İnsanlar gerçek beden ölçülü MakeHuman ağlarıdır: 5 beden (erkek, kadın, dede, nine, çocuk), 8 yüz, saç, sakal, bıyık, gözlük, kasket, başörtüsü ve 15'ten çok kıyafet birleşip herkesi farklı yapar
 - Kalite seçenekleri: Düşük / Orta / Yüksek / Ultra
 
 ## İnsanlar ve hayvanlar
 - Kaldırımda yürüyenler, ayakta sohbet edenler, telefonla konuşanlar; kahvehane önünde çay içenler, simitçi, pazar tezgâhı, durakta/kuyrukta bekleyenler, bankta oturan yaşlılar, top oynayan çocuklar, kediler ve köpekler. Sahneler gerçek yerlere (kafe, dükkân, park, okul, metro girişi) göre kurulur ve saate göre değişir
+- **Hareketler:** yürüyüş ve koşu, yayımlanmış insan adımı ölçümlerine (kalça, diz, bilek açıları) oturtuldu; topuk basar, ayak yuvarlanır, basan ayak kaymaz. Dururken ağırlık değiştirir, elini cebine koyar, kol kavuşturur; konuşurken el kol ve ağız oynar, göz kırparlar, yaklaşınca başlarını çevirip bakarlar
+- **Karakterin** yürüyerek kalkar, basılı tutunca hafif koşuya geçer, Shift ile koşar; ayakları yokuşa göre basar, virajda yana yatar, zıplayınca dizlerini toplar, inince çöker
 - **E** (telefonda KONUŞ) ile konuşulur: selam verir, yol tarif eder, en yakın metroyu söyler. Simitçiden ₺15'e simit alınır, 60 sn daha hızlı koşulur
 - Korna ve tehlikeli sürüşten kaçarlar, üstlerine gelen arabanın önünden atlarlar
 - Kızınca Türkçe söverler: çarpınca, korna çalınca, ezilme tehlikesi atlatınca, arabası çalınınca. Üstelersen cesur olanlar kavgaya girer, ötekiler kaçar; çarptığın arabanın sürücüsü inip üstüne yürür. Çocuklar küfretmez, zarar görmez. Başlangıç ekranındaki **Sokak ağzı** ayarı küfürleri kapatır
@@ -42,7 +45,7 @@
 ## Performans
 - **Uyarlanır kalite:** kare süresi izlenir; ekran kartı yetişemezse önce çözünürlük düşer, yetmezse gölge güncellemesi, parlama/SMAA, ortam gölgesi, görüş mesafesi ve gölgeler sırayla kısılır. Bir sonraki açılış için uygun seviye hatırlanır (elle seçilen seviye korunur). Kapatmak için `?auto=0`
 - **Kasmasız akış:** bina, arazi ve donatı parçaları kare başına birkaç ms'lik dilimlerle üretilir
-- Araç/yaya ayrıntı seviyeleri (uzaktaki araçta tekerlek, far, plaka, gölge yok); insanlar ve hayvanlar ekran kartında canlandırılıp birkaç çağrıda topluca çizilir
+- Araç/yaya ayrıntı seviyeleri (uzaktaki araçta tekerlek, far, plaka, gölge yok); bütün insanlar tek, hayvanlar birkaç çağrıda topluca çizilir (kalabalığın işlemci yükü kare başına ~0,1 ms)
 - Yazılımsal çizimde (donanım hızlandırma kapalı) ve dokunmatik cihazlarda otomatik olarak Düşük ile başlar
 - **Dayanıklılık:** bir hata oyunu dondurmaz (güncelleme/yükleme/çizim ayrı korunur), bozuk konum son geçerli noktaya döner, grafik sürücüsü sıfırlanırsa oyun toparlanır ya da daha düşük ayarla yeniden başlatma önerir
 - `?q=low|medium|high|ultra` kaliteyi zorlar, `?debug` gölgelendirici hata denetimini açar
@@ -63,10 +66,13 @@ cd game && python3 -m http.server 8000
 ```
 
 ## Tek HTML dosyası
-`node tools/build_single.mjs` → `dist/gecioren.html` (~5 MB). Tüm kod ve gzip'li harita verisi içine gömülüdür; sunucu gerekmez, çift tıklayınca tarayıcıda açılır. (Node 18+ ve ilk seferde esbuild'i indirmek için npm erişimi gerekir.)
+`node tools/build_single.mjs` → `dist/gecioren.html` (~8 MB). Tüm kod ve gzip'li harita verisi içine gömülüdür; sunucu gerekmez, çift tıklayınca tarayıcıda açılır. (Node 18+ ve ilk seferde esbuild'i indirmek için npm erişimi gerekir.)
 
 ## Haritayı yeniden üretmek
 `tools/build_world.py <osm_karoları_klasörü> <dem_klasörü> <sınır.geojson>` OSM karolarını (api.openstreetmap.org `map?bbox=`), Terrarium yükseklik karolarını (`elevation-tiles-prod`, zoom 13) ve Keçiören sınırını (Nominatim, ilişki 1811393) okuyup `game/data/` klasörünü üretir (bina karoları, yollar, alanlar, yükseklik; `meta.json` içinde mahalle sınırları ve metro hattı).
 
-Harita verisi © OpenStreetMap katkıcıları (ODbL). Yükseklik: AWS Terrain Tiles / SRTM. Three.js MIT lisanslıdır.
+## İnsanları yeniden üretmek
+`tools/build_people.py <makehuman/data> <sistem_paketi_klasörü> <ek_paketler_klasörü>` MakeHuman'ın bedenini, yüz/yaş hedeflerini, kıyafet, saç ve derilerini okuyup parçalı, üç ayrıntı seviyeli `game/data/insan.bin` ile `insan.webp` dosyalarını üretir. `tools/fit_gait.mjs` yürüyüş ölçülerini (`game/js/motion.js` içindeki `GP`) insan verisine oturtur.
+
+İnsan bedeni, kıyafet, saç ve deriler: MakeHuman topluluğu (CC0). Hareketler bu proje için yazıldı. Harita verisi © OpenStreetMap katkıcıları (ODbL). Yükseklik: AWS Terrain Tiles / SRTM. Three.js MIT lisanslıdır.
 Mağaza adları parodidir; gerçek markalarla bağlantısı yoktur.

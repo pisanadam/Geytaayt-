@@ -325,7 +325,7 @@ export class Metro {
     // yolcular (vagonların içinde)
     T.pax = []; const n = this.Q.lq ? 5 : 10;
     for (let i = 0; i < n; i++) {
-      const p = makePerson({ seed: Math.random(), blob: true }), car = T.cars[i % NC], sit = i % 3 !== 2, s = i % 2 ? 1 : -1;
+      const p = makePerson({ seed: Math.random(), blob: true, lod: 1 }), car = T.cars[i % NC], sit = i % 3 !== 2, s = i % 2 ? 1 : -1;
       if (sit) { animate(p, 0, 0, 'sit'); p.userData.bones.hips.position.y = 0.56; p.position.set(pick([-4.4, -3.4, -2.4, 1.6, 2.6, 3.6]) + Math.random() * 0.3, PY + 0.02, 1.08 * s); p.rotation.y = s > 0 ? 0 : Math.PI; }
       else { animate(p, 0, 0); p.position.set(pick([-4.6, -1.6, 1.6, 4.6]), PY + 0.02, 0.45 * s); p.rotation.y = Math.random() * 6; }
       p.children[0].castShadow = false; car.g.add(p); T.pax.push(p);
@@ -368,7 +368,7 @@ export class Metro {
     for (let i = 0; i < n; i++) this.addWaiter(k, (Math.random() - 0.5) * 60);
   }
   addWaiter(k, u, walkIn = false) {
-    const p = makePerson({ seed: Math.random(), blob: true }); p.children[0].castShadow = false; let d = Math.random() < 0.5 ? 1 : -1; if (k === this.st.length - 1) d = -1; if (k === 0) d = 1;
+    const p = makePerson({ seed: Math.random(), blob: true, lod: 1 }); p.children[0].castShadow = false; let d = Math.random() < 0.5 ? 1 : -1; if (k === this.st.length - 1) d = -1; if (k === 0) d = 1;
     const q = { p, k, u, v: (1.7 + Math.random() * 0.9) * d, d, h: 0, st: 'wait', tu: 0, tv: 0, sp: 1.1 + Math.random() * 0.5 };
     if (walkIn) { q.st = 'go'; q.tu = (Math.random() - 0.5) * 50; q.tv = q.v; q.v = 0.6 * d; }
     this.scene.add(p); this.people.push(q); this.setPerson(q, 0, 0); return q;

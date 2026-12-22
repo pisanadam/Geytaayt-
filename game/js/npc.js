@@ -2,7 +2,8 @@
 // Sahneler gerçek yerlere bağlıdır (kafe, market, banka, cami, okul, park, metro girişi); saat ilerledikçe değişir.
 import * as THREE from 'three';
 import { clamp, angDiff, hash, WALK, pip } from './world.js';
-import { Crowd, Anim, humanModel, animalModel, makeLook, makeAnimal, F } from './crowd.js';
+import { Crowd, Anim, animalModel, makeAnimal } from './crowd.js';
+import { HumanCrowd, humanModel, makeLook, F } from './human.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
 const CARRY = new Set(['walk', 'idle', 'run', 'listen', 'walkCall']); // poşet ve baston yalnız kol aşağıdayken görünür
@@ -73,6 +74,7 @@ class Props {
   balls(spots) { const m = this.m.ball, M = new THREE.Matrix4(); m.count = 0; for (const s of spots) if (s.ball && m.count < 8) m.setMatrixAt(m.count++, M.makeRotationX(s.ball.a).setPosition(s.ball.x, s.ball.y, s.ball.z)); m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
 }
 
+const idleOf = (L, s) => { const r = hash(Math.floor(s * 1e6) + 311); return L.kid ? 'idle' : L.fem ? (r < 0.65 ? 'idle' : r < 0.85 ? 'listen' : 'belde') : L.old ? (r < 0.6 ? 'behind' : 'idle') : r < 0.4 ? 'idle' : r < 0.75 ? 'cepte' : r < 0.9 ? 'listen' : 'belde'; };
 const KIND_OF = { cafe: 'tea', outdoor_seating: 'tea', restaurant: 'tea', fast_food: 'tea', pastry: 'tea', supermarket: 'shop', convenience: 'shop', bakery: 'shop', kiosk: 'shop', butcher: 'shop', greengrocer: 'shop', pharmacy: 'shop', clothes: 'shop', mobile_phone: 'shop', hairdresser: 'shop', electronics: 'shop', clinic: 'shop', atm: 'queue', bank: 'queue', post_office: 'queue', place_of_worship: 'elders', school: 'kids', kindergarten: 'kids', marketplace: 'market', taxi: 'drivers', hospital: 'shop', townhall: 'shop', mall: 'crowd' };
 // hangi saatte hangi sahne: [açılış, kapanış]
 const HOURS = { tea: [8, 24], shop: [8, 22], queue: [8, 21], elders: [8, 21], kids: [8, 18], market: [8, 19], drivers: [6, 24], ball: [9, 20], park: [8, 21], metro: [6, 24], crowd: [10, 22], street: [7, 23] };
@@ -82,7 +84,7 @@ export class Pedestrians {
   constructor(world, scene, Q, api) {
     this.w = world; this.scene = scene; this.Q = Q; this.api = api; this.list = []; this.animals = []; this.spots = []; this.frame = 0; this.spotT = 0; this.chatT = 3; this.spawnT = 0;
     const lq = !Q.shadows; this.R = lq ? 105 : 150;
-    this.crowd = new Crowd(scene, humanModel(), { max: Q.peds + 24, maxHi: lq ? 8 : Q.ao ? 26 : 16, hiDist: lq ? 9 : Q.ao ? 22 : 14, shadows: Q.shadows, blob: lq });
+    this.crowd = new HumanCrowd(scene, humanModel(), { max: Q.peds + 24, near: lq ? 3.5 : Q.ao ? 9 : 6, mid: lq ? 11 : Q.ao ? 26 : 17, shadows: Q.shadows, blob: lq });
     this.zoo = new Crowd(scene, animalModel(), { max: 14, maxHi: 6, hiDist: lq ? 8 : 16, shadows: Q.shadows, blob: lq, name: 'hayvan' });
     this.props = new Props(scene, Q.shadows);
     this.ends = new Map(); this.walk = world.roads.filter((r) => WALK.has(r.t) && !r.tu && !r.br && r.t !== 'motorway' && r.t !== 'trunk'); this.walkSet = new Set(this.walk);
@@ -97,7 +99,7 @@ export class Pedestrians {
   // ---------- kişi ----------
   person(kind, x, z, h, clip, opt = {}) {
     const seed = opt.seed ?? Math.random(), look = makeLook(seed, kind, opt.add || 0, opt.not || 0);
-    const pd = { x, z, y: this.w.ground(x, z), h, look, kind, an: new Anim(this.crowd.clips, clip), mode: 'spot', speed: rnd(1.05, 1.6) * (look.old ? 0.68 : look.kid ? 0.95 : 1), v: 0, knock: 0, vy: 0, kx: 0, kz: 0, flee: 0, wait: 0, tilt: 0, base: null, say: 0, act: 0, n: this.frame + Math.floor(Math.random() * 60), seed, rowA: 0, rowB: 0, w: 0 };
+    const pd = { x, z, y: this.w.ground(x, z), h, look, kind, an: new Anim(this.crowd.clips, clip, Math.random(), { idle: idleOf(look, seed) }), gaze: [0, 0], jaw: 0, gx: 0, gz: 0, mode: 'spot', speed: rnd(1.05, 1.6) * (look.old ? 0.68 : look.kid ? 0.95 : 1), v: 0, knock: 0, vy: 0, kx: 0, kz: 0, flee: 0, wait: 0, tilt: 0, base: null, say: 0, act: 0, n: this.frame + Math.floor(Math.random() * 60), seed, rowA: 0, rowB: 0, w: 0 };
     pd.brave = hash(Math.floor(seed * 1e6) + 77) < (look.kid ? 0 : kind === 'cop' ? 1 : look.fem ? (look.old ? 0.05 : 0.22) : look.old ? 0.15 : 0.55); pd.cop = kind === 'cop'; pd.hp = pd.cop ? 4 : 3; pd.mad = 0; pd.sd = 1;
     pd.voice = { p: look.kid ? rnd(260, 330) : look.fem ? (look.old ? rnd(165, 190) : rnd(185, 235)) : look.old ? rnd(105, 135) : rnd(92, 132), f: look.kid ? 1.34 : look.fem ? 1.17 : rnd(0.94, 1.04), old: look.old };
     this.list.push(pd); return pd;
@@ -349,7 +351,7 @@ export class Pedestrians {
       const every = d < 25 ? 1 : d < 70 ? 4 : 10, tick = (this.frame + pd.n) % every === 0;
       if (pd.knock > 0) { // araba çarptı
         if (pd.spot) this.leaveSpot(pd); pd.lead = null; pd.knock -= dt; pd.vy -= 9.81 * dt; const g = w.ground(pd.x, pd.z, pd.y + 1); pd.y = Math.max(g, pd.y + pd.vy * dt); const nx = pd.x + pd.kx * dt, nz = pd.z + pd.kz * dt; if (w.insideBuilding(nx, nz)) pd.kx = pd.kz = 0; else { pd.x = nx; pd.z = nz; } const f = Math.pow(0.1, dt); pd.kx *= f; pd.kz *= f;
-        pd.tilt = -Math.PI / 2 * Math.min(1, ((pd.k0 || 3.5) - pd.knock) * 3, Math.max(0, pd.knock) * 2.2); pd.an.play('idle', 0.2); pd.an.step(dt, 0); if (pd.knock <= 0) { pd.tilt = 0; if (pd.mode !== 'duty') { pd.mode = 'idle'; pd.hold = 2.4; pd.h2 = faceTo(pd.x, pd.z, px, pz); pd.an.play('angry', 0.3); if (d < 40) this.anger(pd, pd.kw || 'hit', pd.brave ? 2 : 1, 12); } }
+        pd.tilt = -Math.PI / 2 * Math.min(1, ((pd.k0 || 3.5) - pd.knock) * 3, Math.max(0, pd.knock) * 2.2); pd.an.play('yerde', 0.22); pd.an.step(dt, 0); if (pd.knock <= 0) { pd.tilt = 0; if (pd.mode !== 'duty') { pd.mode = 'idle'; pd.hold = 2.4; pd.h2 = faceTo(pd.x, pd.z, px, pz); pd.an.play('angry', 0.3); if (d < 40) this.anger(pd, pd.kw || 'hit', pd.brave ? 2 : 1, 12); } }
         pd.rowA = pd.an.rowA; pd.rowB = pd.an.rowB; pd.w = pd.an.w; continue;
       }
       let rate = 0; pd.v = pd.spot && pd.spot.ball ? pd.v : 0;
@@ -379,10 +381,20 @@ export class Pedestrians {
       if (pd.bump > 0) pd.bump -= dt;
       if (pd.h2 !== undefined) pd.h += angDiff(pd.h, pd.h2) * Math.min(1, dt * 7);
       if (tick || pd.mode === 'free' || pd.v > 2) { const g = w.ground(pd.x, pd.z, pd.y + 1); pd.y = Math.abs(g - pd.y) > 1.5 ? g : pd.y + (g - pd.y) * Math.min(1, every * dt * 16); }
-      if (d < 130) { const L0 = pd.look, run = pd.an.name === 'run' || pd.an.name === 'scared'; rate = pd.v * (run ? 1.55 : 2.6) / L0.sy; const t0 = pd.an.t; pd.an.step(dt, rate); if (d < 11 && pd.v > 0.4 && S && (Math.floor(t0 * 2 + 0.5) !== Math.floor(pd.an.t * 2 + 0.5))) S.step(pd.x, pd.z, run, 0.3 * (L0.kid ? 0.6 : 1)); pd.rowA = pd.an.rowA; pd.rowB = pd.an.rowB; pd.w = pd.an.w; }
+      if (d < 130) {
+        const L0 = pd.look, A = pd.an, run = A.name === 'run' || A.name === 'scared'; if (A.name === 'run' && A.cn !== (pd.v < 3.9 ? 'jog' : 'run')) A.swap(pd.v < 3.9 ? 'jog' : 'run');
+        rate = TAU * pd.v / ((this.crowd.model.stride[L0.rig][A.cn] || 1.4) * L0.sy); const t0 = A.t; A.step(dt, rate); if (d < 34) this.senses(pd, dt, d, P); // adım boyu × adım sayısı = hız: ayak kaymaz
+        if (d < 11 && pd.v > 0.4 && S && Math.floor(t0 * 2) !== Math.floor(A.t * 2)) S.step(pd.x, pd.z, run, 0.3 * (L0.kid ? 0.6 : 1)); pd.rowA = pd.an.rowA; pd.rowB = pd.an.rowB; pd.w = pd.an.w; }
     }
     // eşyaların içinden geçilmesin
     if (!P.vehicle) for (const s of this.spots) for (const [x, z, r] of s.solid) { const dx = P.x - x, dz = P.z - z, l = Math.hypot(dx, dz), m = r + 0.3; if (l < m && l > 1e-3) { P.x += dx / l * (m - l); P.z += dz / l * (m - l); } }
+  }
+  // bakış, göz teması, konuşan ağız ve yokuşa basma
+  senses(pd, dt, d, P) {
+    const T = this.frame / 60 + pd.look.ph * 40, near = !P.vehicle && !P.under && d < (P.wanted ? 14 : 5), want = near && pd.knock <= 0 && !/text|cower|tea/.test(pd.an.name) && (pd.say > 0 || pd.react > 0 || pd.mode === 'fight' || pd.cop || d < 1.8 || Math.sin(T * 0.55) > 0.1); let y = 0, p = 0;
+    if (want) { const a = angDiff(pd.h, faceTo(pd.x, pd.z, P.x, P.z)); if (Math.abs(a) < 1.9) { y = clamp(a, -1.2, 1.2); p = clamp(Math.atan2(P.y + 1.62 - (pd.y + pd.look.tall * 0.93), Math.max(d, 0.7)), -0.35, 0.35); } }
+    const k = 1 - Math.exp(-dt * 6.5), g = pd.gaze; g[0] += (y - g[0]) * k; g[1] += (p - g[1]) * k; pd.jaw = pd.say > 0 ? Math.abs(Math.sin(T * 13) * Math.sin(T * 5.1 + 1)) : /^(talk|call|walkCall|sitTalk|shout|laugh)$/.test(pd.an.name) ? Math.max(0, Math.sin(T * 1.1)) * Math.abs(Math.sin(T * 11.5)) * 0.8 : 0;
+    if ((this.frame + pd.n) % 3 === 0 && (pd.v > 0 || !pd.gs)) { pd.gs = 1; const w = this.w, c = w.ground(pd.x, pd.z, pd.y + 1), q = pd.v > 0 ? 0.35 : 1; pd.gx += (clamp((w.ground(pd.x + 0.4, pd.z, pd.y + 1) - c) / 0.4, -0.3, 0.3) - pd.gx) * q; pd.gz += (clamp((w.ground(pd.x, pd.z + 0.4, pd.y + 1) - c) / 0.4, -0.3, 0.3) - pd.gz) * q; }
   }
   render(cam) { const c = this.crowd, z = this.zoo; c.begin(cam); for (const p of this.list) { p.mask = CARRY.has(p.an.name) ? 0 : F.bag | F.cane; c.draw(p); } c.end(); z.begin(cam); for (const a of this.animals) z.draw(a); z.end(); }
 }
