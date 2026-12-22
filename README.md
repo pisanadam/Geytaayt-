@@ -72,7 +72,7 @@ cd game && python3 -m http.server 8000
 `tools/build_world.py <osm_karoları_klasörü> <dem_klasörü> <sınır.geojson>` OSM karolarını (api.openstreetmap.org `map?bbox=`), Terrarium yükseklik karolarını (`elevation-tiles-prod`, zoom 13) ve Keçiören sınırını (Nominatim, ilişki 1811393) okuyup `game/data/` klasörünü üretir (bina karoları, yollar, alanlar, yükseklik; `meta.json` içinde mahalle sınırları ve metro hattı).
 
 ## İnsanları yeniden üretmek
-`tools/build_people.py <makehuman/data> <sistem_paketi_klasörü> <ek_paketler_klasörü>` MakeHuman'ın bedenini, yüz/yaş hedeflerini, kıyafet, saç ve derilerini okuyup parçalı, üç ayrıntı seviyeli `game/data/insan.bin` ile `insan.webp` dosyalarını üretir. `tools/fit_gait.mjs` yürüyüş ölçülerini (`game/js/motion.js` içindeki `GP`) insan verisine oturtur.
+`tools/build_people.py <makehuman/data> <sistem_paketi_klasörü> <ek_paketler_klasörü>` MakeHuman'ın bedenini, yüz/yaş hedeflerini, kıyafet, saç ve derilerini okuyup parçalı, üç ayrıntı seviyeli `game/data/insan.txt` ile `insan.webp` dosyalarını üretir. `tools/fit_gait.mjs` yürüyüş ölçülerini (`game/js/motion.js` içindeki `GP`) insan verisine oturtur.
 
 İnsan bedeni, kıyafet, saç ve deriler: MakeHuman topluluğu (CC0). Hareketler bu proje için yazıldı. Harita verisi © OpenStreetMap katkıcıları (ODbL). Yükseklik: AWS Terrain Tiles / SRTM. Three.js MIT lisanslıdır.
 Mağaza adları parodidir; gerçek markalarla bağlantısı yoktur.

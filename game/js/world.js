@@ -54,7 +54,7 @@ function decodeHM(buf, W, H) {
   }
   return out;
 }
-function fromB64(t) {
+export function fromB64(t) {
   t = t.trim();
   if (Uint8Array.fromBase64) return Uint8Array.fromBase64(t).buffer;
   const s = atob(t), u = new Uint8Array(s.length);

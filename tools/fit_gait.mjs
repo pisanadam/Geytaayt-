@@ -3,7 +3,7 @@
 // Hedefler: yürüyüş 0,75 / 1,35 / 2 m/s (kalça/diz/bilek açısı, çevrimin %0,10,…,100'ü), koşu 3,2 ve 5,5 m/s; elle yazılmış, yuvarlanmış ortalamalar.
 import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 const [mp, tp, secs = '20', only = 'both'] = process.argv.slice(2), THREE = await import(pathToFileURL(path.resolve(tp))), M = await import(pathToFileURL(path.resolve(mp)));
-const bin = fs.readFileSync(new URL('../game/data/insan.bin', import.meta.url)), H = JSON.parse(bin.subarray(4, 4 + bin.readUInt32LE(0)).toString()), r = H.rigs.M, R = { ...r, L: {} }; H.bones.forEach((n, i) => { R.L[n] = new THREE.Vector3(...r.loc[i]); });
+const bin = Buffer.from(fs.readFileSync(new URL('../game/data/insan.txt', import.meta.url), 'latin1'), 'base64'), H = JSON.parse(bin.subarray(4, 4 + bin.readUInt32LE(0)).toString()), r = H.rigs.M, R = { ...r, L: {} }; H.bones.forEach((n, i) => { R.L[n] = new THREE.Vector3(...r.loc[i]); });
 R.l1 = -R.L.shL.y; R.l2 = -R.L.ftL.y; R.a1 = -R.L.loL.y; R.a2 = -R.L.haL.y; R.k = r.tall / 1.78; R.stand = R.l1 + R.l2 + R.foot.h - R.L.thL.y; const b = {}; H.bones.forEach((n, i) => { b[n] = new THREE.Object3D(); b[n].position.copy(R.L[n]); if (H.par[i] >= 0) b[H.bones[H.par[i]]].add(b[n]); });
 const NORM = { // uyluk açısı (öne +), diz bükülmesi, bilek (burun yukarı +)
   w: { v: 1.35, r: 0, hip: [25, 21, 13, 3, -8, -14, -8, 8, 21, 26, 25], knee: [4, 17, 18, 11, 6, 9, 35, 61, 53, 19, 4], ank: [0, -4, 3, 7, 10, 8, -15, -10, 0, 2, 0] },

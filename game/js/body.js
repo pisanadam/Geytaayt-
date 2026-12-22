@@ -1,6 +1,7 @@
 // İnsan gövdeleri: MakeHuman (CC0) ağlarından üretilmiş beden, yüz, saç ve kıyafet parçaları (tools/build_people.py).
 // Bütün insanlar tek doku atlasını kullanır; kıyafet, ten ve saç renkleri kişi başına verilir.
 import * as THREE from 'three';
+import { fromB64 } from './world.js';
 
 // köşe yuvaları: hangi rengin çarpılacağını söyler
 export const SL = { raw: 0, skin: 1, hair: 2, top: 3, bottom: 4, shoe: 5, acc: 6 };
@@ -10,7 +11,7 @@ export const POS = 1 / 16000, MRF = 0.02;
 
 export async function loadBodies(base, lowTex = false) {
   const get = async (f) => { for (let i = 0; ; i++) { try { const r = await fetch(base + f); if (!r.ok) throw new Error('HTTP ' + r.status); return r; } catch (e) { if (i >= 2) throw new Error(f + ': ' + e.message); await new Promise((r) => setTimeout(r, 400 * (i + 1))); } } };
-  const [bin, img] = await Promise.all([get('insan.bin').then((r) => r.arrayBuffer()), get('insan.webp').then((r) => r.blob())]);
+  const [bin, img] = await Promise.all([get('insan.txt').then((r) => r.text()).then(fromB64), get('insan.webp').then((r) => r.blob())]);
   const n = new DataView(bin).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, n))), o0 = 4 + n;
   for (const p of H.pieces) {
     p.arr = p.o.map((o, i) => (i === 5 && !o ? null : new KINDS[i](bin, o0 + o, p.v * SIZE[i])));

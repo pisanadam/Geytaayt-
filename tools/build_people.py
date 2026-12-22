@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""İnsan modellerini üretir: game/data/insan.bin (ağ + iskelet) ve game/data/insan.webp (doku atlası).
+"""İnsan modellerini üretir: game/data/insan.txt (ağ + iskelet; base64 metin, çünkü bazı sunucular .bin sunmaz) ve game/data/insan.webp (doku atlası).
 
 Kaynak: MakeHuman temel ağı, hedefleri, kıyafetleri, saçları ve ten dokuları. Hepsi CC0 1.0 (kamu malı).
   python3 tools/build_people.py <makehuman/data> <sistem_paketi_klasörü> <ek_paketler_klasörü>
 
 Gerekenler: numpy, scipy, pillow, meshoptimizer
 """
-import json, multiprocessing as mp, os, struct, sys
+import base64, json, multiprocessing as mp, os, struct, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
@@ -762,9 +762,9 @@ def main():
             for n, p, lods in res: emit(n, k, p, lods)
     for a, b in sorted(stat.items()): print(a, b)
     js = json.dumps(head, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4)
-    open(OUT + 'insan.bin', 'wb').write(struct.pack('<I', len(js)) + js + blob)
+    open(OUT + 'insan.txt', 'w').write(base64.b64encode(struct.pack('<I', len(js)) + js + blob).decode())
     im = Image.fromarray((AT.img.clip(0, 1) * 255 + .5).astype(np.uint8), 'RGBA'); im.save(OUT + 'insan.webp', quality=86, alpha_quality=80, method=6, exact=True)
-    print('insan.bin', os.path.getsize(OUT + 'insan.bin'), 'insan.webp', os.path.getsize(OUT + 'insan.webp'))
+    print('insan.txt', os.path.getsize(OUT + 'insan.txt'), 'insan.webp', os.path.getsize(OUT + 'insan.webp'))
 
 
 if __name__ == '__main__': main()
