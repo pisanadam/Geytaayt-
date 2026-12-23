@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makePerson, disposePerson, animate } from './people.js';
 import { angDiff } from './world.js';
 import { KIND, iconSprite } from './icons.js';
+import { ASK } from './lines.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const TESLIMAT = [
