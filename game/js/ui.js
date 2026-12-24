@@ -45,10 +45,10 @@ export class UI {
     const st = Math.round(G.player.sta * 50), ab = Math.round(G.abl() * 50); if (st !== this.st) { this.st = st; const m = this.meters.children[0]; m.firstChild.style.width = st * 2 + '%'; m.classList.toggle('full', st >= 50); } if (ab !== this.ab) { this.ab = ab; const m = this.meters.children[1]; m.firstChild.style.width = ab * 2 + '%'; m.classList.toggle('full', ab >= 50); }
   }
   hitmark(out, head) { this.hit.hidden = false; this.hit.className = (out ? 'out' : '') + (head ? ' head' : ''); this.hm = 0.16; }
-  // altyazı: kuyruğa girer. who: konuşanın adı
-  say(who, text, dur = 0) { dur ||= 1.4 + text.length * 0.055; if (this.subT > 0) this.subQ.push([who, text, dur]); else this.show(who, text, dur); }
-  show(who, text, dur) { this.subs.hidden = false; this.subs.replaceChildren(); if (who) { const b = el('b'); b.textContent = who + ': '; this.subs.append(b); } this.subs.append(text); this.subT = dur; this.onSay?.(who, text, dur); }
-  clearSubs() { this.subQ = []; this.subT = 0; this.subs.hidden = true; }
+  // altyazı: kuyruğa girer. who: konuşanın adı, v: ses ({ act, x, z }; kaydı varsa yazıyla birlikte çalar ve süreyi o belirler)
+  say(who, text, v = null) { if (this.subT > 0) this.subQ.push([who, text, v]); else this.show(who, text, v); }
+  show(who, text, v) { const len = (v && this.onVoice?.(text, v)) || 0, dur = len ? len + 0.45 : 1.4 + text.length * 0.055; this.now = v; if (v && 'say' in v) v.say = len ? len + 0.1 : dur; v?.on?.(len || dur - 0.2); this.subs.hidden = false; this.subs.replaceChildren(); if (who) { const b = el('b'); b.textContent = who + ': '; this.subs.append(b); } this.subs.append(text); this.subT = dur; }
+  clearSubs() { if (this.now) this.onHush?.(this.now); this.now = null; this.subQ = []; this.subT = 0; this.subs.hidden = true; }
   get talking() { return this.subT > 0; }
   progress(t, k) { this.bar.hidden = t === null; if (t !== null) { this.bar.firstChild.textContent = t; this.bar.children[1].firstChild.style.width = Math.round(k * 100) + '%'; } }
   station(name, song) { this.radio.hidden = false; this.radio.innerHTML = `<b>${name}</b>${song ? `<small>${song}</small>` : ''}`; this.rt = 3; }

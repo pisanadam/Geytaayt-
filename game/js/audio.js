@@ -1,5 +1,5 @@
 // Ses motoru: synth.js/voice.js'in ürettiği sesleri konuma, hıza ve duruma göre çalar.
-// Dinleyici kameradır; uzak sesler kısılır, boğuklaşır ve sağa/sola kayar. Kayıtlı ses dosyası yoktur.
+// Dinleyici kameradır; uzak sesler kısılır, boğuklaşır ve sağa/sola kayar. Yalnız konuşmalar kayıtlıdır (voices.js); geri kalan her ses üretilir.
 import { synthLib } from './synth.js';
 import { voiceLib } from './voice.js';
 import { musicLib } from './music.js';
@@ -120,15 +120,17 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
   // text: söz ya da sözün parçaları. Kaydı varsa süresini (sn) döndürür. pd: { x, z, act: ses, rate: hız, mega: megafon, voice: sentez sesi }
   voice(text, pd, vol = 0.7) {
     const P = Array.isArray(text) ? text : [text], act = this.vox.ready ? this.vox.cast(pd.act, P) : null, rate = pd.rate || 1, len = act ? this.vox.len(act, P) / rate : 0; if (!this.on) return len;
-    if (this.talk.length >= (this.low ? 2 : 4)) { if (vol < 0.9) return len; const o = this.talk.shift(); o.off = true; o.n?.forEach((n) => n.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03)); }
-    const e = { pd, vol: vol * (act ? (pd.mega ? 1.5 : 1.15) : 1.5), n: null, ref: pd.mega ? 13 : 6, off: false }, t0 = performance.now(), end = () => { const i = this.talk.indexOf(e); if (i >= 0) this.talk.splice(i, 1); }; this.talk.push(e);
+    if (this.talk.length >= (this.low ? 2 : 4)) { if (vol < 0.9) return len; const i = this.talk.findIndex((q) => !q.pd.hero); if (i < 0) return len; const o = this.talk.splice(i, 1)[0]; o.off = true; o.n?.forEach((n) => n.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03)); }
+    const e = { pd, vol: vol * (act ? (pd.mega ? 1.5 : 1.15) : 1.5), n: null, ref: pd.mega ? 13 : pd.ref || 6, off: false }, t0 = performance.now(), end = () => { const i = this.talk.indexOf(e); if (i >= 0) this.talk.splice(i, 1); }; this.talk.push(e);
     const play = (bufs, r) => {
-      const q = this.spat(pd.x, pd.z, e.ref); let at = 0.02; e.n = []; for (const b of bufs) { const n = this.one(b, { vol: e.vol * q.g, rate: r, pan: q.pan, lp: pd.mega ? Math.min(3400, q.lp) : act ? q.lp : Math.min(8900, q.lp), hp: pd.mega ? 420 : 0, bus: 'voice', keep: true, delay: at }); if (n) e.n.push(n); at += b.duration / r; }
+      const q = this.spat(pd.x, pd.z, e.ref); let at = 0.02; e.n = []; for (const b of bufs) { const n = this.one(b, { vol: e.vol * q.g, rate: r, pan: q.pan, lp: pd.mega || pd.tel ? Math.min(3400, q.lp) : act ? q.lp : Math.min(8900, q.lp), hp: pd.mega || pd.tel ? 420 : 0, bus: 'voice', keep: true, delay: at }); if (n) e.n.push(n); at += b.duration / r; }
       const n = e.n[e.n.length - 1]; if (!n) return end(); const o = n.s.onended; n.s.onended = () => { o(); end(); };
     };
-    if (act) { pd.lip = { t: 0, q: [] }; const lip = pd.lip; Promise.all(P.map((t) => this.vox.get(this.ctx, act, t))).then((R) => { if (e.off) return; if (!this.on || R.some((r) => !r) || performance.now() - t0 > 1200) return end(); play(R.map((r) => r.b), rate); lip.t = this.ctx.currentTime + 0.02; lip.r = rate; lip.q = R.map((r) => [r.b.duration, r.m]); }); return len; }
+    if (act) { pd.lip = { t: 0, q: [] }; const lip = pd.lip; Promise.all(P.map((t) => this.vox.get(this.ctx, act, t))).then((R) => { if (e.off) return; if (!this.on || R.some((r) => !r) || performance.now() - t0 > (pd.hero ? 2500 : 1200)) return end(); play(R.map((r) => r.b), rate); lip.t = this.ctx.currentTime + 0.02; lip.r = rate; lip.q = R.map((r) => [r.b.duration, r.m]); }); return len; }
     const v = pd.voice || { p: 120, f: 1 }; this.say(P.join(' '), { p: v.p, f: v.f, old: v.old, seed: Math.floor((pd.seed || 0.3) * 1e6), loud: vol >= 0.9 ? 1 : 0 }, (a) => { if (e.off) return; if (!a || !this.on || performance.now() - t0 > 900) return end(); play([this.toBuf(a, 'say')], 1); }); return 0;
   }
+  // sözü yarıda keser (oyuncu konuşmayı geçti)
+  hush(pd) { pd.lip = { t: 0, q: [] }; for (let i = this.talk.length - 1; i >= 0; i--) { const e = this.talk[i]; if (e.pd !== pd) continue; this.talk.splice(i, 1); e.off = true; if (e.n) for (const n of e.n) { n.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03); try { n.s.stop(this.ctx.currentTime + 0.2); } catch { /* bitmiş */ } } } }
   // kayıtlı konuşan kişinin o andaki ağız açıklığı (0–1); kayıt çalmıyorsa -1
   mouth(pd) { const l = pd.lip; if (!l) return -1; if (!l.t) return 0; let t = (this.ctx.currentTime - l.t) * l.r; for (const [d, m] of l.q) { if (t < d) return t > 0 ? mouthAt(m, t) : 0; t -= d; } return 0; }
   // istasyon/vagon anonsu
@@ -178,6 +180,7 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
   ambient(dt, s) {
     if (this.jobs?.length && (this.pumpT = (this.pumpT || 0) - dt) <= 0) { this.pumpT = 0.35; this.pump(1); } if (!this.on) return; const near = this.L;
     for (const e of this.talk) if (e.n) { const q = this.spat(e.pd.x, e.pd.z, e.ref), t = this.ctx.currentTime; for (const n of e.n) { n.g.gain.setTargetAtTime(e.vol * q.g, t, 0.05); if (n.p.pan) n.p.pan.setTargetAtTime(q.pan, t, 0.05); } }
+    const rd = this.talk.some((e) => e.pd.hero) ? 0.3 : 1; if (rd !== this.rd) { this.rd = rd; this.bus.radio.gain.setTargetAtTime(BUS.radio * rd, this.ctx.currentTime, 0.15); } // hikâye konuşulurken radyo kısılır
     this.tickT -= dt; if (this.tickT > 0) return; const el = 0.1 - this.tickT; this.tickT = 0.1; const L = this.lp, up = s.under ? 0 : 1, day = 1 - s.night;
     if (s.under !== !!this.under) { this.under = s.under ? 1 : 0; this.reverb(); const t = this.ctx.currentTime; this.hallIn.gain.setTargetAtTime(s.under ? 0.5 : 0, t, 0.2); this.strIn.gain.setTargetAtTime(s.under ? 0 : 0.32, t, 0.2); }
     const busy = s.hour > 7 && s.hour < 21 ? 1 : 0.65, cd = 0.4 * day * busy * up, cn = 0.34 * s.night * up; L.cityL.set(cd, 1, 0, -0.75, 0); L.cityR.set(cd, 1, 0, 0.75, 0.47); L.nightL.set(cn, 1, 0, -0.75, 0); L.nightR.set(cn, 1, 0, 0.75, 0.47);

@@ -81,7 +81,14 @@ export const TYPEN = { sedan: 'araba', hatch: 'araba', suv: 'cip', van: 'minibü
 export const carCall = (color, type) => (type === 'police' ? 'Polis arabası,' : `${COLN[color] || 'Hey'} ${TYPEN[type] || 'araba'},`);
 export const CALLS = ['Hey sen,', 'Polis arabası,', 'Mavi otobüs,', 'Sarı taksi,', 'Beyaz minibüs,', 'Sarı minibüs,', ...['Beyaz', 'Siyah', 'Gri', 'Gümüş', 'Bordo', 'Lacivert', 'Yeşil', 'Bej', 'Mor', 'Mavi', 'Haki', 'Kırmızı'].flatMap((c) => [c + ' araba,', c + ' cip,'])];
 
+// ---------------------------------------------------------------- hikâye, dükkân ve sokak olayları
+// altyazıdaki ad → ses. Hikâyenin sözleri story.js'de durur; kayıt planı onları oradan okur ([ad, söz] ya da [ad, söz, ses]).
+export const WHO = { Kadir: 'kadir', Şule: 'sule', 'Rıfat Abi': 'rifat', Nejat: 'nejat', Yolcu: 'f1', Adam: 'm1', Bekçi: 'm2' };
+// [ad, söz, ses]
+export const CASH = [['Kasiyer', 'Tamam tamam, sakin ol!', 'f2'], ['Dükkâncı', 'Al, hepsini al!', 'm2'], ['Dükkâncı', 'Yapma evladım…', 'o'], ['Kasiyer', 'Bir dakika, kasa sıkıştı!', 'f2']];
+export const EVENT = { hirsiz: ['Bir ses', 'Hırsız! Çantamı aldı, tutun şunu!', 'f1'], canta: ['Teyze', 'Allah razı olsun evladım, ne iyi insanlar var!', 'f1'], kablo: ['Sürücü', 'Hah, tut şu kabloyu… Marşa basıyorum!', 'm1'], calisti: ['Sürücü', 'Çalıştı! Eline sağlık kardeşim.', 'm1'], soygun: ['Dükkâncı', 'Soyuluyorum! Polis yok mu?', 'm2'], avukat: ['Avukat Nuri', 'Hallettim. Ama bir daha yapma, tamam mı?', 'm2'] };
+
 // ---------------------------------------------------------------- sesler
 // Bir sözü ilgili seslerden hangilerinin kaydettiği: 4 ve daha çok sözlük kümeler iki ses arasında bölüşülür; kişi yalnız kendi sesinin sözlerini seçer.
-export const ALT = { m1: 'm2', m2: 'm1', f1: 'f2', f2: 'f1', o: 'm1', g: 'f1', c1: 'c2', c2: 'c1', k1: 'k2', k2: 'k1', a: 'f1' };
+export const ALT = { m1: 'm2', m2: 'm1', f1: 'f2', f2: 'f1', o: 'm1', g: 'f1', c1: 'c2', c2: 'c1', k1: 'k2', k2: 'k1', a: 'f1', kadir: 'm1', sule: 'f2', rifat: 'm2', nejat: 'm2' };
 export const castOf = (look, kind, seed) => { const h = Math.floor(seed * 1e6) % 2; return look.kid ? (look.fem ? 'k2' : 'k1') : kind === 'cop' ? (h ? 'c1' : 'c2') : look.old ? (look.fem ? 'g' : 'o') : (look.fem ? 'f' : 'm') + (h + 1); };

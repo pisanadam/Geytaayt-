@@ -1,10 +1,10 @@
 // Oynanabilir üç karakter (özgün) ve dolap: hangi parça hangi adla satılır.
 export const CAST = {
-  kadir: { t: 'Kadir', s: 'Eski dolmuş şoförü', c: '#6db7ff', act: 'm1', ab: 'Usta direksiyon', abs: 'Arabada zaman ağırlaşır, lastikler daha iyi tutar', skill: { surus: 0.35, nefes: 0.15 },
+  kadir: { t: 'Kadir', s: 'Eski dolmuş şoförü', c: '#6db7ff', act: 'kadir', voice: { p: 118, f: 1 }, ab: 'Usta direksiyon', abs: 'Arabada zaman ağırlaşır, lastikler daha iyi tutar', skill: { surus: 0.35, nefes: 0.15 },
     look: { rig: 'M', parts: ['t_mont', 'b_kot', 'h_0', 's_short01'], face: 0, beard: 0.3, stache: 0.3, skin: '#d9a77f', hair: '#1c1410', top: '#4c4a3f', bottom: '#3d4c68', shoe: '#dcdcd8', acc: '#33353c', height: 1.78 } },
-  sule: { t: 'Şule', s: 'Bilgisayarcı, eski atıcılık şampiyonu', c: '#ffb0e0', act: 'k1', ab: 'Tam isabet', abs: 'Zaman ağırlaşır, mermiler hiç sapmaz', skill: { nisan: 0.45, ucus: 0.2 },
+  sule: { t: 'Şule', s: 'Bilgisayarcı, eski atıcılık şampiyonu', c: '#ffb0e0', act: 'sule', voice: { p: 205, f: 1.16 }, ab: 'Tam isabet', abs: 'Zaman ağırlaşır, mermiler hiç sapmaz', skill: { nisan: 0.45, ucus: 0.2 },
     look: { rig: 'W', parts: ['t_wtisort', 'b_kot', 'h_1', 's_ponytail01'], face: 5, beard: 0, stache: 0, skin: '#dcae86', hair: '#2a1f18', top: '#8c2a32', bottom: '#2a3148', shoe: '#d0d0cc', acc: '#33456a', height: 1.7 } },
-  rifat: { t: 'Rıfat Abi', s: 'Emekli demirci ustası', c: '#ffd07a', act: 'm2', ab: 'Damarı tuttu', abs: 'Az yara alır, çok sert vurur', skill: { guc: 0.5 },
+  rifat: { t: 'Rıfat Abi', s: 'Emekli demirci ustası', c: '#ffd07a', act: 'rifat', voice: { p: 98, f: 0.98 }, ab: 'Damarı tuttu', abs: 'Az yara alır, çok sert vurur', skill: { guc: 0.5 },
     look: { rig: 'M', parts: ['t_kazak', 'b_kumas', 'h_1', 's_alt', 'x_kasket'], face: 3, beard: 0.12, stache: 1, skin: '#c99470', hair: '#8a8a8a', top: '#56604e', bottom: '#3a3a3e', shoe: '#2a2622', acc: '#4a4038', height: 1.8, wide: 1.1 } },
 };
 // satılan giysiler: [parça, ad, fiyat]

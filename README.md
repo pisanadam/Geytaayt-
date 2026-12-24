@@ -56,8 +56,8 @@
 
 ## Ses
 - Efektler oyunda sentezlenir, hazır efekt dosyası yoktur: devir ve vitese göre değişen motor (benzinli/dizel), lastik, rüzgâr, korna, çarpma, kapı, marş, zemine göre ayak sesi, şehir/gece ortamı, kuş, cırcır böceği, metro (ray, fren, kapı, anons)
-- **Konuşmalar kayıtlıdır:** 878 söz, 11 ayrı ses (iki adam, iki kadın, dede, nine, iki çocuk, iki polis, metro anonsu). Kişi kendi sesiyle konuşur; ağzı kayda göre açılır, baloncuk söz bitince kapanır, yanındaki karşılık verir. Polis arabası ve helikopter megafondan seslenir, görev verenler işi kendi sesleriyle anlatır, uğultu da bu kayıtlardan karıştırılmıştır
-- Kayıtlar oyun başladıktan sonra arka planda yüklenir (~4 MB, ses kapalıysa hiç yüklenmez); yalnız çalınacak söz çözülür. Yüklenene kadar sözleri sentez ses okur. Sesler yöne ve uzaklığa göre duyulur
+- **Konuşmalar kayıtlıdır:** 965 söz, 15 ayrı ses (Kadir, Şule, Rıfat Abi, Nejat; iki adam, iki kadın, dede, nine, iki çocuk, iki polis, metro anonsu). Hikâyenin bütün konuşmaları seslidir: altyazı söz bitene kadar kalır, Boşluk geçer, yanında olmayan arkadaş telefondan duyulur, konuşurken radyo kısılır. Kişi kendi sesiyle konuşur; ağzı kayda göre açılır, baloncuk söz bitince kapanır, yanındaki karşılık verir. Polis arabası ve helikopter megafondan seslenir, görev verenler işi kendi sesleriyle anlatır, uğultu da bu kayıtlardan karıştırılmıştır
+- Kayıtlar oyun başladıktan sonra arka planda yüklenir (~4,5 MB, ses kapalıysa hiç yüklenmez); yalnız çalınacak söz çözülür. Yüklenene kadar sözleri sentez ses okur. Sesler yöne ve uzaklığa göre duyulur
 - **N** ya da hoparlör düğmesiyle kapatılır; seçim hatırlanır
 
 ## Performans

@@ -535,7 +535,7 @@ function hurt(n, by) { if (player.vehicle) return; wound(n); }
 function wound(n, why) {
   if (player.down || player.held || busy || metro.mode || player.god || player.cut || !(n > 0)) return; if (rage()) n *= 0.4; if (player.armor > 0 && why) { const a = Math.min(player.armor, n * 0.8); player.armor -= a; n -= a; } player.hp -= n; player.calm = 0; shake = Math.max(shake, Math.min(0.5, 0.12 + n / 60)); snd.at('yumruk', player.x, player.z, { vol: 0.9 });
   const e = $('hurt'); e.style.opacity = clamp(0.35 + n / 60, 0.4, 0.9); clearTimeout(hurt.t); hurt.t = setTimeout(() => { e.style.opacity = player.hp < 30 ? 0.35 : 0; }, 160); hudT = Math.min(hudT, 0.05);
-  if (player.hp <= 0) { if (player.vehicle) leaveVehicle(); if (player.sky) endSky(); guns.press(false); guns.aim = false; player.crouch = false; stat('bayilma'); player.hp = 0; player.down = 1; punchS.t = 0; snd.voice(PAIN[0], { act: 'm1', voice: { p: 118, f: 1 }, x: player.x, z: player.z, look: {}, seed: 0.4 }, 1); }
+  if (player.hp <= 0) { if (player.vehicle) leaveVehicle(); if (player.sky) endSky(); guns.press(false); guns.aim = false; player.crouch = false; stat('bayilma'); player.hp = 0; player.down = 1; punchS.t = 0; snd.voice(PAIN[0], { act: CAST[G.who].act, voice: CAST[G.who].voice, x: player.x, z: player.z, look: {}, seed: 0.4 }, 1); }
 }
 // en yakın karakol ya da hastane (haritadaki gerçek yerler)
 function nearestPoi(kind, re) { let b = null, bd = 1e9; for (const p of world.pois) { if (p.k !== kind || !p.n || (re && !re.test(p.n)) || !world.inWorld(p.x, p.z)) continue; const d = Math.hypot(p.x - player.x, p.z - player.z); if (d < bd) { bd = d; b = p; } } return b || { x: spawn.x, z: spawn.z, n: '' }; }
@@ -636,7 +636,7 @@ const G = {
   // baştan başla: kayıt silinir, sayfa yenilenir (kapanırken yeniden yazılmasın diye kayıt durur)
   wipe: () => { noSave = true; try { localStorage.removeItem('geciorenSave'); } catch (e) {} location.reload(); }, shot: () => { if (post) { post.use(scene); post.render(0.001, envNow); } else renderer.render(scene, camera); },
 };
-traffic.G = G; const guns = G.guns = new Arsenal(G), damage = G.damage = new Damage(G), ui = G.ui = new UI(G, $('hud')); guns.load(saved.guns); ui.hud(); player.armor = clamp(saved.armor | 0, 0, 100); player.chute = saved.chute | 0; player.abl = 1; saves.push((o) => { o.guns = guns.save(); o.armor = Math.round(player.armor); o.chute = player.chute | 0; });
+traffic.G = G; const guns = G.guns = new Arsenal(G), damage = G.damage = new Damage(G), ui = G.ui = new UI(G, $('hud')); ui.onVoice = (t, v) => { v.lip = null; return snd.on && snd.vox.ready && snd.vox.cast(v.act, [t]) ? snd.voice(t, v, 1) : 0; }; ui.onHush = (v) => snd.hush(v); guns.load(saved.guns); ui.hud(); player.armor = clamp(saved.armor | 0, 0, 100); player.chute = saved.chute | 0; player.abl = 1; saves.push((o) => { o.guns = guns.save(); o.armor = Math.round(player.armor); o.chute = player.chute | 0; });
 radio = new Radio(G); shops = new Shops(G); extra = new Extra(G); phone = new Phone(G); story = new Story(G);
 function stat(k, n = 1) { player.stats[k] = (player.stats[k] || 0) + n; extra?.check(k); }
 const SKILL = { nefes: 'Nefes', nisan: 'Nişancılık', surus: 'Sürüş', guc: 'Güç', ucus: 'Uçuş' };
@@ -1155,8 +1155,8 @@ function updateTraffic(dt) {
     const d = Math.hypot(v.x - player.x, v.z - player.z);
     if (v.script) v.script(v, dt); else if (v.ai) { traffic.updateAI(v, dt, player); if (v.dead || d > 520) { v.remove(); continue; } }
     else if (!v.player && !v.unit) {
-      if (v.parked && d > 240 && v.parked !== 'start') { traffic.parkSlots.delete(v.parked); v.remove(); continue; }
-      if ((!v.parked && d > 400) || (v.parked === 'start' && d > 1500)) { v.remove(); continue; }
+      if (v.keep) { /* görev aracı uzakta da kalır */ } else if (v.parked && d > 240 && v.parked !== 'start') { traffic.parkSlots.delete(v.parked); v.remove(); continue; }
+      else if ((!v.parked && d > 400) || (v.parked === 'start' && d > 1500)) { v.remove(); continue; }
       if (Math.abs(v.speed) > 0.05 || v.vx || v.vz) {
         v.vx = (v.vx || 0) * 0.96; v.vz = (v.vz || 0) * 0.96; v.speed *= 0.96; if (Math.hypot(v.vx, v.vz) < 0.02) { v.vx = v.vz = 0; }
         v.x += v.vx * dt; v.z += v.vz * dt; collide(v); v.place(dt);

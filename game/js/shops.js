@@ -5,6 +5,7 @@ import { iconSprite, KIND } from './icons.js';
 import { WEAPONS, ORDER, weaponIcon } from './weapons.js';
 import { WEAR, DYE, HAIRC, wear } from './cast.js';
 import { glowTex } from './vehicles.js';
+import { CASH } from './lines.js';
 
 const hyp = Math.hypot, pick = (a) => a[Math.floor(Math.random() * a.length)], TL = (n) => '₺' + Math.round(n).toLocaleString('tr-TR');
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; };
@@ -24,7 +25,6 @@ const CARS = [['moto', 'Motosiklet', 6500], ['hatch', 'Hatchback', 9000], ['seda
 export const CARN = Object.fromEntries(CARS.map(([k, t]) => [k, t])); CARN.police = 'Polis arabası'; CARN.ambulans = 'Ambulans';
 const CARP = Object.fromEntries(CARS.map(([k, , p]) => [k, p]));
 const PAINT = [['#f4f4f4', 'Beyaz'], ['#141518', 'Siyah'], ['#7d8187', 'Gri'], ['#c9ccd0', 'Gümüş'], ['#b5121b', 'Kırmızı'], ['#6b1218', 'Vişne'], ['#1450d2', 'Mavi'], ['#1c3a6e', 'Lacivert'], ['#0b8f4d', 'Yeşil'], ['#f2b705', 'Sarı'], ['#ff5a00', 'Turuncu'], ['#6a2bb0', 'Mor'], ['#ff5fa2', 'Pembe'], ['#1fb8b0', 'Turkuaz']], NEON = [['', 'Kapalı'], ['#3a7bff', 'Mavi'], ['#ff2d4a', 'Kırmızı'], ['#2dff7a', 'Yeşil'], ['#c44aff', 'Mor'], ['#ffd02d', 'Sarı']];
-const CASH = ['Kasiyer: Tamam tamam, sakin ol!', 'Dükkâncı: Al, hepsini al!', 'Dükkâncı: Yapma evladım…', 'Kasiyer: Bir dakika, kasa sıkıştı!'];
 
 // Haritada olmayan dükkân türleri: gerçek bir dükkânın yanındaki duvara tabelasıyla birlikte konur (tabelalar kurulmadan önce çağrılır)
 export function addPlaces(w, hot) {
@@ -81,7 +81,7 @@ export class Shops {
   spec(s, items, more = {}) { const P = this.G.player; return { title: s.n, sub: `${TITLE[s.t]} · Paran: ${TL(P.money)}`, items, key: s.id, ...more }; }
   // soygun satırı yalnız elinde silah varken çıkar
   rob(s, o) { const G = this.G; if (!G.guns.armed || G.guns.id === 'yumruk') return []; const T = this.robT[s.id] > G.now(); return [{ t: 'SOYGUN YAP', s: T ? 'Kasa daha dolmadı' : o.s, off: T, on: () => { G.ui.close(); this.start(s, o); } }]; }
-  start(s, o) { const G = this.G; this.robT[s.id] = G.now() + 900; this.job = { s, x: s.d.x, z: s.d.z, t: 0, n: 0, T: o.T, label: o.label || 'Kasa boşaltılıyor', pay: Math.round(o.pay[0] + Math.random() * (o.pay[1] - o.pay[0])), crime: o.crime || 'soygun', done: o.done || 'SOYGUN TAMAM' }; const [w, t] = pick(CASH).split(': '); if (!o.quiet) G.ui.say(w, t); G.peds.scare(s.d.x, s.d.z, 16); setTimeout(() => { if (this.job?.s === s) G.police.crime(o.crime || 'soygun', s.d.x, s.d.z); }, o.late ?? 1500); }
+  start(s, o) { const G = this.G; this.robT[s.id] = G.now() + 900; this.job = { s, x: s.d.x, z: s.d.z, t: 0, n: 0, T: o.T, label: o.label || 'Kasa boşaltılıyor', pay: Math.round(o.pay[0] + Math.random() * (o.pay[1] - o.pay[0])), crime: o.crime || 'soygun', done: o.done || 'SOYGUN TAMAM' }; const [w, t, act] = pick(CASH); if (!o.quiet) G.ui.say(w, t, { act, x: s.d.x, z: s.d.z, ref: 9 }); G.peds.scare(s.d.x, s.d.z, 16); setTimeout(() => { if (this.job?.s === s) G.police.crime(o.crime || 'soygun', s.d.x, s.d.z); }, o.late ?? 1500); }
   food(s) {
     const G = this.G, items = FOOD[s.t].map(([t, q, p, hp, st]) => ({ t, s: `can +${hp}${q ? ', ' + q : ''}`, p: TL(p), on: () => { if (!G.pay(p)) return; this.heal(hp, st || 0); G.stat('yemek'); this.food(s); } })); if (s.t === 'market' || s.t === 'firin') items.push({ t: 'Çıkın: yolluk paketi', s: `yanında taşırsın, telefondan yersin (can +35) · ${this.snack}/10`, p: TL(60), off: this.snack >= 10, on: () => { if (G.pay(60)) { this.snack++; this.food(s); } } });
     if (s.t === 'kafe') items.push({ head: 1, t: 'Masada' }, { t: 'Zar at', s: 'yüksek atan alır', p: 'oyun', on: () => this.dice(s) }, { t: 'Bilek güreşi', s: 'hızlı bas, bileği yatır (güç kazandırır)', p: 'oyun', on: () => this.wrist(s) });

@@ -65,7 +65,7 @@ export function animate(p, dt, v, mode = 'walk', env = null) {
   }
   if (u.guard > 0) u.guard -= dt; if (u.k > 0) { u.k = Math.max(0, u.k - dt * u.kd); blend(b, u.A, u.k * u.k * (3 - 2 * u.k)); }
   if (V > 0.3 || Math.abs(u.yr) > 0.3) look(b, cl(u.yr * 0.1, -0.5, 0.5), 0); mesh.rotation.z = cl(u.yr * V * 0.012, -0.2, 0.2);
-  const m = mesh.morphTargetInfluences; if (m) { u.blink -= dt; if (u.blink < 0) u.blink = 2 + Math.random() * 3.5; m[0] = u.blink < 0.15 ? Math.sin(u.blink / 0.15 * Math.PI) : 0; u.talk = Math.max(0, u.talk - dt); m[1] = u.talk > 0 ? Math.abs(Math.sin(u.t * 13) * Math.sin(u.t * 5.1)) : 0; }
+  const m = mesh.morphTargetInfluences; if (m) { u.blink -= dt; if (u.blink < 0) u.blink = 2 + Math.random() * 3.5; m[0] = u.blink < 0.15 ? Math.sin(u.blink / 0.15 * Math.PI) : 0; u.talk = Math.max(0, u.talk - dt); const j = u.talk > 0 && u.lip ? u.lip() : -1; m[1] = u.talk > 0 ? 0.6 * (j >= 0 ? j : Math.abs(Math.sin(u.t * 13) * Math.sin(u.t * 5.1))) : 0; }
 }
 const q0 = new THREE.Quaternion(), V1 = new THREE.Vector3();
 function tuck(b, R, S, y, t, V) { const f = R.foot.h, r = V > 1.5 ? 1 : 0.45; leg(b, R, 'L', -0.09 * S, f + y, (-0.24 * r * t - 0.02) * S, -0.25, 0.15, 0.1); leg(b, R, 'R', 0.09 * S, f + y * 0.7, (0.3 * r * t + 0.02) * S, -0.7 * r - 0.15, 0.3, 0.1); }
