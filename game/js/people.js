@@ -112,4 +112,4 @@ export function skyPose(p, t, k, steer = 0) {
   for (const s of ['L', 'R']) { const g = s === 'L' ? -1 : 1; leg(b, R, s, g * mix(0.26, 0.11, k), mix(0.16, 0.12 + 0.03 * g, k), mix(0.36, 0.05 + 0.05 * g, k), -0.9, 0.2, 0.15); arm(b, R, s, g * mix(0.62, 0.24, k), mix(1.5 + q, 1.86 - 0.12 * Math.max(0, steer * g), k), mix(-0.22, -0.06, k), 0.6, -0.8, 0.3); fist(b, s, k); } look(b, steer * -0.3, mix(0.35, -0.12, k));
 }
 /** özçekim: sağ kol öne-yukarı uzanır */
-export function selfiePose(p) { const { bones: b, R } = p.userData; arm(b, R, 'R', 0.2, 1.62, -0.55, 0.7, -0.8, 0.2, 0); fist(b, 'R', 0.7); arm(b, R, 'L', -0.24, 1.34, -0.3, 0.8, -0.7, 0.2, 0, 0.3, 0, 0.6); look(b, 0.08, 0.04, 0.1); const m = p.children[0].morphTargetInfluences; if (m) m[1] = 0.25; }
+export function selfiePose(p) { const { bones: b, R } = p.userData; arm(b, R, 'R', 0.2, 1.62, -0.55, 0.7, -0.8, 0.2, 0); fist(b, 'R', 0.7); arm(b, R, 'L', -0.24, 1.34, -0.3, 0.8, -0.7, 0.2, 0, 0.3, 0, 0.6); b.neck.rotation.y = b.head.rotation.y = 0; look(b, 0.05, 0.02, 0.1); const m = p.children[0].morphTargetInfluences; if (m) m[1] = 0.25; }

@@ -31,9 +31,26 @@
 - Korna ve tehlikeli sürüşten kaçarlar, üstlerine gelen arabanın önünden atlarlar
 - Kızınca Türkçe söverler: çarpınca, korna çalınca, ezilme tehlikesi atlatınca, arabası çalınınca. Üstelersen cesur olanlar kavgaya girer, ötekiler kaçar; çarptığın arabanın sürücüsü inip üstüne yürür. Çocuklar küfretmez, zarar görmez. Başlangıç ekranındaki **Sokak ağzı** ayarı küfürleri kapatır
 
+## Hikâye ve karakterler
+- **Üç oynanabilir kişi:** Kadir (direksiyonda zamanı ağırlaştırır), Şule (nişanda ağır çekim, mermisi dağılmaz), Rıfat Abi (kısa süre daha dayanıklı ve sert). **K** ile geçilir; her birinin evi, kılığı ve yeteneği (**B**) ayrıdır
+- **9 görevlik özgün hikâye:** kovalamaca, takip, çatı, depo baskını, keskin nişancı koruması, büyük kaçış; ara sahneler, altyazı, iki sonlu final. Haritada **K** işaretiyle başlar
+
+## Silahlar ve araçlar
+- Sopa, tabanca, hafif makineli, pompalı, tüfek, dürbünlü, el bombası, molotof, roket; omuz üstü nişan, silah çarkı, siper gibi eğilme. Kan yoktur; vurulan yere düşer, çocuklar hedef alınamaz
+- Araçlar ezilir, camı çatlar, lastiği patlar, duman çıkarıp yanar. Motosiklet, spor araba, ambulans, kamyonet, helikopter ve paraşüt vardır
+- 12 rampa, 40 mavi boncuk, birinci şahıs ve sinematik kamera, ağır çekim atlayış
+
+## Para ve şehir hayatı
+- **Dükkânlar:** haritadaki gerçek yerlerin kapısından **E** ile girilir: market, eczane, banka, giyim, kuaför, av bayisi, galeri, tamirhane (boya, motor, zırh, neon), sinema, spor salonu, kahve (zar, bilek güreşi)
+- Dükkân ve banka soyulabilir; ev, garaj ve gelir getiren iş yeri satın alınır
+- **Yan işler (J):** taksi, ambulans, polis devriyesi, minibüs ve motosikletle kurye. Yolda kapkaç, silahlı soygun, akü bitmesi gibi olaylar çıkar
+- **Telefon (P):** rehber (taksi, usta, avukat), kamera ve özçekim, galeri, borsa, hava, yetenekler, başarımlar, ayarlar, hileler
+- **Radyo:** müziği oyun içinde üretilen 6 özgün istasyon ve bir sohbet istasyonu
+- **Hava:** açık, bulutlu, yağmur, fırtına (şimşek), kar; yağışta yol kayganlaşır
+
 ## Polis
 - Suç işledikçe sağ üstte 1–5 **aranma yıldızı** çıkar: yumruk, yayaya çarpma, araba çalma, polise saldırma…
-- Sirenli arabalar yol ağından gelir, yaya kalınca polisler inip kovalar. 3 yıldızda barikat ve çivi (lastik patlatır), 4 yıldızda helikopter (gece projektörlü) gelir
+- Sirenli arabalar yol ağından gelir, yaya kalınca polisler inip kovalar. 3 yıldızda barikat ve çivi (lastik patlatır), 4 yıldızda helikopter (gece projektörlü) gelir. Silah kullanırsan onlar da ateş eder
 - Polis seni bir süre göremezse yıldızlar yanıp söner ve arama biter; sokak aralarına kaçmak ya da metroya inmek işe yarar
 - Yakalanınca en yakın gerçek karakola götürülür, ceza ödersin. Can (haritanın altındaki yay) biterse en yakın hastaneye kaldırılırsın
 
@@ -58,7 +75,7 @@ Trafik ve yayalar, araca binme (sahibi pek sevinmez), GPS rotası, mini harita, 
 - **Metro:** mavi **M** girişinden inilir (₺20), peronda beklenir, açık kapıdan yürüyerek ya da F ile binilir. Trendeyken Boşluk / ATLA sonraki durağa geçer; peronun ucundaki merdivenden yeryüzüne çıkılır
 - **Telefon:** harita solda üstte, joystick solda altta; düğmeler duruma göre değişir (yaya, araç, peron, tren)
 
-**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **F** araca/metroya bin, in, görev al · **E** konuş / simit al · **Q** ya da **sol tık** yumruk · **N** ses aç/kapat · **X** görevi iptal et · **M** harita · **H** korna (polis arabasında siren) · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava · **O** tam ekran (sağ üstteki düğme de var)
+**WASD** yürü/sür · **Fare** bak · **Shift** koş · **Boşluk** zıpla/el freni · **Z** eğil · **F** araca/metroya bin, in, görev al · **E** konuş, dükkâna gir · **Sol tık** ateş/yumruk · **Sağ tık** nişan · **Tab** silah çarkı · **R** doldur, arabada radyo · **B** yetenek · **K** karakter · **J** yan iş · **P** telefon · **Esc** menü · **N** ses aç/kapat · **X** görevi iptal et · **M** harita · **H** korna (polis arabasında siren) · **L** farlar · **C** kamera · **T** saati ilerlet · **Y** hava · **O** tam ekran (sağ üstteki düğme de var)
 
 ## Çalıştırmak
 ```

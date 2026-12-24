@@ -136,7 +136,7 @@ export class Crowd {
     const d = Math.hypot(o.x - this.cx, o.z - this.cz, (o.y - this.cy) * 0.6), L = o.look; _sp.center.set(o.x, o.y + 0.9, o.z);
     if (!_f.intersectsSphere(_sp) && !(this.shadows && d < 22)) return false;
     let l = this.lv[d < this.hiDist ? 0 : 1]; if (l.m.count >= l.n) { l = this.lv[1]; if (l.m.count >= l.n) return false; }
-    const i = l.m.count++; _e.set(o.tilt || 0, o.h, 0, 'YXZ'); _m.makeRotationFromEuler(_e).scale(_s.set(L.sx, L.sy, L.sx)).setPosition(o.x, o.y + (o.tilt ? 0.12 : 0), o.z); l.m.setMatrixAt(i, _m);
+    const i = l.m.count++; _e.set(o.tilt || 0, o.h, 0, 'YXZ'); if (o.ride) _m.compose(o.ride.mesh.position, o.ride.mesh.quaternion, _s.set(L.sx, L.sy, L.sx)); else _m.makeRotationFromEuler(_e).scale(_s.set(L.sx, L.sy, L.sx)).setPosition(o.x, o.y + (o.tilt ? 0.12 : 0), o.z); l.m.setMatrixAt(i, _m);
     const [c, a, n] = l.a; c.array.set(L.c, i * 4); a.array.set(L.a, i * 4); const k = i * 4; if (o.mask) a.array[k + 2] = L.a[2] & ~o.mask; const far = d > 16; n.array[k] = far ? Math.floor(o.rowA) : o.rowA; n.array[k + 1] = o.rowB; n.array[k + 2] = far && d > 32 ? 0 : o.w; // uzakta ara kare hesaplanmaz
     n.array[k + 3] = L.hs;
     if (this.blob && d < 60) { _m.makeScale(L.sx * (L.bw || 1), 1, L.sx * (L.bl || 1)).setPosition(o.x, o.y + 0.035, o.z); this.blob.setMatrixAt(this.blob.count++, _m); }

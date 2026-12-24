@@ -7,7 +7,8 @@ export class UI {
   constructor(G, hud) {
     this.G = G; this.on = null; this.sel = 0;
     this.cross = el('div', '', '<i></i><i></i><i></i><i></i><b></b>'); this.cross.id = 'cross'; this.scope = el('div'); this.scope.id = 'scope'; this.hit = el('div', '', '<i></i><i></i>'); this.hit.id = 'hitm'; this.ammo = el('button'); this.ammo.id = 'ammo'; this.ammo.type = 'button'; this.subs = el('div'); this.subs.id = 'subs'; this.bar = el('div', '', '<span></span><i><b></b></i>'); this.bar.id = 'pbar'; this.radio = el('div'); this.radio.id = 'radio'; this.meters = el('div', '', '<i id="mSta"><b></b></i><i id="mAbl"><b></b></i>'); this.meters.id = 'meters';
-    for (const e of [this.cross, this.scope, this.hit, this.subs, this.bar, this.radio, this.meters]) { e.hidden = true; hud.append(e); } hud.querySelector('#stats').append(this.ammo); this.meters.hidden = false;
+    for (const e of [this.cross, this.scope, this.hit, this.subs, this.bar, this.radio, this.meters]) { e.hidden = true; hud.append(e); } hud.querySelector(matchMedia('(pointer: coarse)').matches ? '#info' : '#stats').append(this.ammo); // telefonda sağ üstte düğmeler var: silah kutusu görev panelinin altında
+    this.meters.hidden = false;
     this.p = el('div'); this.p.id = 'panel'; this.p.hidden = true; this.p.setAttribute('role', 'dialog'); this.w = el('div'); this.w.id = 'wheel'; this.w.hidden = true; document.body.append(this.p, this.w);
     this.p.addEventListener('pointerdown', (e) => { if (e.target === this.p) this.close(); });
     this.ammo.addEventListener('click', (e) => { e.stopPropagation(); this.wheel(true); }); this.subQ = []; this.last = '';
@@ -21,7 +22,8 @@ export class UI {
     if (spec.body) L.append(spec.body); box.append(L); if (spec.foot) box.append(el('footer', '', spec.foot)); const old = p.querySelector('.list'), sc = was && old && spec.key && spec.key === this.key ? old.scrollTop : 0; this.key = spec.key; p.replaceChildren(box); L.scrollTop = sc; if (!was) { this.sel = 0; this.G.pause(true); } this.mark(this.G.touch ? -1 : Math.min(this.sel, this.btns.length - 1), sc > 0);
   }
   mark(i, keep) { this.btns.forEach((b, k) => b.classList.toggle('foc', k === i)); if (i >= 0) { this.sel = i; if (!keep) this.btns[i]?.scrollIntoView({ block: 'nearest' }); } }
-  close() { if (!this.on) return; const s = this.on; this.on = null; this.p.hidden = true; this.p.replaceChildren(); this.G.pause(false); s.onClose?.(); }
+  // spec.back varsa ✕ ve Esc bir önceki ekrana döner
+  close() { if (!this.on) return; const s = this.on; if (s.back) return s.back(); this.on = null; this.p.hidden = true; this.p.replaceChildren(); this.G.pause(false); s.onClose?.(); }
   // tuş panele gittiyse true
   keydown(e) {
     if (!this.on) return false; const n = this.btns.length, c = e.code; if (c === 'Escape' || c === 'Backspace') { this.close(); return true; } if (this.on.press && (c === 'Space' || c === 'Enter')) { e.preventDefault(); if (!e.repeat) this.on.press(); return true; }

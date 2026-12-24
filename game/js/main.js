@@ -380,7 +380,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('click', () => { if (!IS_TOUCH && started && $('bigmapwrap').hidden) lockPointer(); });
 // Esc fareyi bırakır: bizim bırakmadığımız her durumda menü açılır
 let ownUnlock = false; const lockPointer = () => { if (!IS_TOUCH && started && document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch?.(() => {}); }, unlockPointer = () => { if (document.pointerLockElement) { ownUnlock = true; document.exitPointerLock(); } };
-document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { ownUnlock = false; return; } if (!ownUnlock && started && !ui.on && bmw.hidden && ui.w.hidden && !photo) openMenu(); ownUnlock = false; });
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { ownUnlock = false; if (ui.on || !ui.w.hidden) unlockPointer(); return; } if (!ownUnlock && started && !ui.on && bmw.hidden && ui.w.hidden && !photo) openMenu(); ownUnlock = false; });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement === canvas) turnCam(e.movementX * 0.0023, e.movementY * 0.0019);
 });
@@ -672,7 +672,8 @@ function updateMarker() {
   mkV.set(t.x, mkY + (small ? 3.6 : 3), t.z).applyMatrix4(camera.matrixWorldInverse); const back = mkV.z > -0.1; if (back) mkV.z = -0.1; mkV.applyMatrix4(camera.projectionMatrix);
   let x = mkV.x, y = mkV.y; if (back) { const l = Math.hypot(x, y) || 1; x = x / l * 3; y = Math.min(y / l * 3, -0.4); }
   const mx = 1 - 88 / W, my = 1 - (IS_TOUCH ? 150 : 120) / H, k = Math.max(Math.abs(x) / mx, Math.abs(y) / my), off = k > 1; if (off) { x /= k; y /= k; }
-  mk.style.transform = `translate(${(x * 0.5 + 0.5) * W}px,${(-y * 0.5 + 0.5) * H}px)`; mkArr.style.display = off ? '' : 'none'; if (off) mkArr.style.transform = `rotate(${Math.atan2(-y * H, x * W)}rad)`;
+  const px = (x * 0.5 + 0.5) * W; let py = (-y * 0.5 + 0.5) * H; if (!IS_TOUCH && player.vehicle && px > W - 250 && py > H - 165) py = H - 165; // hız göstergesinin üstüne binmesin
+  mk.style.transform = `translate(${px}px,${py}px)`; mkArr.style.display = off ? '' : 'none'; if (off) mkArr.style.transform = `rotate(${Math.atan2(-y * H, x * W)}rad)`;
   const s = fmtD(d); if (mkTxt.textContent !== s) mkTxt.textContent = s;
 }
 
@@ -999,19 +1000,19 @@ function updateHeli(v, dt, f, s) {
   player.x = v.x; player.z = v.z; player.y = v.y; $('kmh').textContent = Math.round(Math.hypot(v.vx, v.vz) * 3.6); snd.rotor(v.rpm, up); headSpot.intensity = 0; guns.attach(player.mesh, false, null);
 }
 const camPos = new THREE.Vector3(), camTarget = new THREE.Vector3(), camLook = new THREE.Vector3();
-let camInit = false, shake = 0, camMode = 1, aimK = 0, headHid = false, selfie = false;
+let camInit = false, shake = 0, camMode = 1, aimK = 0, headHid = false, selfie = false, fpV = null;
 const CAMS = ['Yakın kamera', 'Kamera', 'Uzak kamera', 'Birinci şahıs', 'Sinematik kamera'], cine = { x: 0, y: 0, z: 0, t: 0 }, camA = new THREE.Vector3(), camB = new THREE.Vector3();
 function nextCam() { const v = player.vehicle; camMode = (camMode + 1) % (v ? 5 : 4); if (v && v.type !== 'heli' && camMode < 3) camDist = [6, 8.5, 13][camMode] * (v.type === 'bus' ? 1.7 : v.T.two ? 0.72 : 1); else if (camMode < 3) camDist = v ? [11, 16, 26][camMode] : [3.4, 5.5, 9][camMode]; cine.t = 0; toast(CAMS[camMode], 0.9); }
 // birinci şahısta oyuncunun başı kameranın önünü kapatmasın
 function hideHead(on) { if (on === headHid) return; headHid = on; player.mesh.userData.bones.head.scale.setScalar(on ? 0.001 : 1); }
 function updateCamera(dt) {
   const v = player.vehicle, aiming = guns.aiming && !v, fp = camMode === 3 && !player.down && !player.sky, scope = aiming && guns.W.scope && guns.aim;
-  if (v && now - lastLook > 1.5 && !guns.trig) {
+  if (v && now - lastLook > 1.5 && !guns.trig && !ui.on?.side) {
     const moveYaw = Math.hypot(v.vx, v.vz) > 2 && v.speed > 0 && v.type !== 'heli' ? Math.atan2(-v.vx, -v.vz) : v.heading;
     camYaw += angDiff(camYaw, v.speed < -1 && v.type !== 'heli' && !fp ? v.heading + Math.PI : fp ? v.heading : moveYaw) * Math.min(1, dt * (fp ? 6 : 3));
     camPitch += ((v.type === 'heli' ? 0.26 : fp ? 0.12 : 0.2) - camPitch) * Math.min(1, dt * 2);
   } else if (!guns.aiming && !player.sky && v?.type !== 'heli' && !fp && camPitch < -0.4) camPitch += (-0.4 - camPitch) * Math.min(1, dt * 6);
-  hideHead((fp || scope) && !v); if (v?.T.two) player.mesh.visible = !fp; dash.visible = fp && !!v && !v.T.two && v.type !== 'heli';
+  hideHead((fp || scope) && !v); if (v?.T.two) player.mesh.visible = !fp; dash.visible = fp && !!v && !v.T.two && v.type !== 'heli'; if (fpV && (fpV !== v || !dash.visible)) { for (const w of fpV.wheels) if (w.front) w.piv.visible = true; fpV = null; } if (dash.visible && fpV !== v) { fpV = v; for (const w of v.wheels) if (w.front) w.piv.visible = false; }
   aimK += clamp((aiming ? 1 : 0) - aimK, -dt * 6, dt * 6); if (shake > 0) shake -= dt; const jx = shake > 0 ? (Math.random() - 0.5) * shake * 0.3 : 0, jy = shake > 0 ? (Math.random() - 0.5) * shake * 0.3 : 0;
   if (fp || scope) { // gözden bakış
     const cp = Math.cos(camPitch), dx = -Math.sin(camYaw) * cp, dz = -Math.cos(camYaw) * cp, dy = -Math.sin(camPitch) + (scope ? 0 : 0.06);
@@ -1046,6 +1047,12 @@ function updateCamera(dt) {
   camera.position.x += jx; camera.position.y += jy;
   camera.lookAt(camLook);
   setFov(60 + (v ? Math.min(Math.abs(v.speed) * 0.45, 16) : 0) - (guns.aim && guns.aiming ? 12 : 0) + (player.sky && !player.sky.open ? 14 : 0), dt);
+}
+// yan panel açıkken (giyim, kuaför, tamirhane) karakter ya da araç ekranın boş kalan yarısına kayar
+let vSh = 0, vOn = false;
+function panelShift(dt) {
+  const on = !!ui.on?.side && !photo; if (photo) vSh = 0; vSh += clamp((on ? 1 : 0) - vSh, -dt * 5, dt * 5); if (vSh <= 0) { if (vOn) { camera.clearViewOffset(); vOn = false; } return; }
+  const W = innerWidth, H = innerHeight, port = W <= 620 && H > W, k = vSh * vSh * (3 - 2 * vSh); vOn = true; camera.setViewOffset(W, H, port ? 0 : Math.min(360, W * 0.48) / 2 * k, port ? H * 0.24 * k : 0, W, H);
 }
 function setFov(fov, dt) { if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 7); camera.updateProjectionMatrix(); } }
 // birinci şahıs sürüşte ön göğüs ve direksiyon
@@ -1260,7 +1267,7 @@ function render(dt, real = dt) {
     if (post) { post.use(metro.scene); post.grade.uniforms.uSpeed.value = 0; post.render(dt, METRO_ENV); } else renderer.render(metro.scene, camera);
     return;
   }
-  if (photo) phone.camera(real); else if (story?.camera(real) || extra?.camera(real)) camInit = false; else updateCamera(guns.aiming ? Math.max(dt, real * 0.6) : dt || real * 0.0001); camera.updateMatrixWorld(); frus.setFromProjectionMatrix(frusM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); peds.render(camera);
+  panelShift(real); if (photo) phone.camera(real); else if (story?.camera(real) || extra?.camera(real)) camInit = false; else updateCamera(guns.aiming ? Math.max(dt, real * 0.6) : dt || real * (ui.on?.side ? 1 : 0.0001)); camera.updateMatrixWorld(); frus.setFromProjectionMatrix(frusM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); peds.render(camera);
   const env = envNow = sky.update(gameMin, camera, player, dt, weather);
   buildings.skyHor.value.setRGB(0.95, 1 - env.warm * 0.3, 1.05 - env.warm * 0.55).multiplyScalar(0.05 + env.day * 1.15); buildings.skyZen.value.setRGB(0.3, 0.52, 0.95).multiplyScalar(0.04 + env.day);
   buildings.setNight(env.night); props.setNight(env.night); traffic.night = env.night;
@@ -1334,5 +1341,5 @@ sb.onclick = async () => {
   toast('GEÇİÖREN\'E HOŞ GELDİN', 2.5);
   if (SOFT_GPU) setTimeout(() => toast('Donanım hızlandırma kapalı:\noyun yavaş çalışabilir', 4), 3200);
 };
-window.__game = { G, guns, damage, fx, ui, wx, setWx, get shops() { return shops; }, get story() { return story; }, get extra() { return extra; }, get phone() { return phone; }, get radio() { return radio; }, startSky, wound, nextCam, get camPitch() { return camPitch; }, get camMode() { return camMode; }, set camMode(m) { camMode = m; }, crouchKey, ability, police, punch, hurt, driverSay, setSwear: (b) => { swearOn = b; }, snd, sound: (dt) => updateSound(dt), talk, honk, world, player, traffic, peds, camera, scene, renderer, chunks, terrain, buildings, props, sky, post, THREE, toggleVehicle, setYaw: (y, p) => { camYaw = y; camPitch = p; lastLook = now + 1e6; }, setDist: (d) => { camDist = d; }, setTime: (m) => { gameMin = m; sky.lastEnv = -1e9; }, start: () => sb.onclick(), get started() { return started; }, AQ, setScale, degrade, drawMinimap, jobs: () => jobs.length + (active ? 1 : 0), stream, metro, missions, hoods, goTo, action, toggleMap, bm, Q, keys, input, get busy() { return busy; }, sim: (sec, dt = 0.05) => { for (let i = 0; i < sec / dt; i++) { if (busy) break; update(dt); } }, get gps() { return gps; }, get yaw() { return camYaw; }, setGps, selectHood, updateHud, startCar: () => startCar };
+window.__game = { G, updateCamera, updateRiders, guns, damage, fx, ui, wx, setWx, wxRun: (s) => { for (let t = 0; t < s; t += 0.1) updateWx(0.1); }, get shops() { return shops; }, get story() { return story; }, get extra() { return extra; }, get phone() { return phone; }, get radio() { return radio; }, startSky, wound, nextCam, get camPitch() { return camPitch; }, get camMode() { return camMode; }, set camMode(m) { camMode = m; }, crouchKey, ability, police, punch, hurt, driverSay, setSwear: (b) => { swearOn = b; }, snd, sound: (dt) => updateSound(dt), talk, honk, world, player, traffic, peds, camera, scene, renderer, chunks, terrain, buildings, props, sky, post, THREE, toggleVehicle, setYaw: (y, p) => { camYaw = y; camPitch = p; lastLook = now + 1e6; }, setDist: (d) => { camDist = d; }, setTime: (m) => { gameMin = m; sky.lastEnv = -1e9; }, start: () => sb.onclick(), get started() { return started; }, AQ, setScale, degrade, drawMinimap, jobs: () => jobs.length + (active ? 1 : 0), stream, metro, missions, hoods, goTo, action, toggleMap, bm, Q, keys, input, get busy() { return busy; }, sim: (sec, dt = 0.05) => { for (let i = 0; i < sec / dt; i++) { if (busy) break; update(dt); } }, get gps() { return gps; }, get yaw() { return camYaw; }, setGps, selectHood, updateHud, startCar: () => startCar };
 requestAnimationFrame(frame);
