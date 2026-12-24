@@ -93,9 +93,9 @@ cd game && python3 -m http.server 8000
 `tools/build_people.py <makehuman/data> <sistem_paketi_klasörü> <ek_paketler_klasörü>` MakeHuman'ın bedenini, yüz/yaş hedeflerini, kıyafet, saç ve derilerini okuyup parçalı, üç ayrıntı seviyeli `game/data/insan.txt` ile `insan.webp` dosyalarını üretir. `tools/fit_gait.mjs` yürüyüş ölçülerini (`game/js/motion.js` içindeki `GP`) insan verisine oturtur.
 
 ## Konuşmaları yeniden kaydetmek
-Bütün sözler `game/js/lines.js` içindedir.
-1. `node tools/voices_plan.mjs plan.json` hangi sesin hangi sözleri hangi tonda okuyacağını yazar (48 parti, ~22 bin harf)
-2. Her parti [Speko](https://speko.com) üzerinden `google-tts:gemini-3.8-flash-lite-tts` modeline okutulur (1000 harf $0,011; tamamı ~$0,25) ve `<klasör>/<parti>.wav` olarak kaydedilir
+Sokaktaki bütün sözler `game/js/lines.js`, hikâyeninkiler `game/js/story.js` içindedir; plan ikisini de okur.
+1. `node tools/voices_plan.mjs plan.json` hangi sesin hangi sözleri hangi tonda okuyacağını yazar (60 parti, ~25 bin harf)
+2. Her parti [Speko](https://speko.com) üzerinden `google-tts:gemini-3.8-flash-lite-tts` modeline okutulur (1000 harf $0,011; tamamı ~$0,30) ve `<klasör>/<parti>.wav` olarak kaydedilir
 3. `python3 tools/build_voices.py plan.json <klasör>` sözleri yerel Whisper'ın kelime zamanlarıyla keser, düzeyini eşitler, `game/data/sesler.mp3` ve `sesler.json` dosyalarını üretir (`--rapor` yalnız denetler)
 
 Oyun çalışırken hiçbir konuşma hizmetine bağlanmaz.
