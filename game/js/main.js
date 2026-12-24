@@ -10,7 +10,7 @@ import { SkySystem } from './sky.js';
 import { makePost } from './post.js';
 import { Traffic, headMat } from './vehicles.js';
 import { loadBodies } from './body.js';
-import { makePerson, animate, punchPose, handsUp, PCFG } from './people.js';
+import { makePerson, disposePerson, animate, punchPose, handsUp, crouchPose, gunPose, ridePose, skyPose, selfiePose, PCFG } from './people.js';
 import { Pedestrians } from './npc.js';
 import { L as LINES, GIVERS, PAIN, ASK, DRIVER } from './lines.js';
 import { Police } from './police.js';
@@ -19,6 +19,17 @@ import { Hoods, hoodLabel } from './hoods.js';
 import { Missions } from './missions.js';
 import { Metro } from './metro.js';
 import { drawIcon, iconURL } from './icons.js';
+import { FX } from './fx.js';
+import { Arsenal, WEAPONS, ORDER as GUNS, weaponIcon } from './weapons.js';
+import { Damage } from './carfx.js';
+import { chute, skydive } from './fly.js';
+import { CAST } from './cast.js';
+import { UI } from './ui.js';
+import { Radio } from './radio.js';
+import { Shops, addPlaces } from './shops.js';
+import { Extra } from './extra.js';
+import { Phone } from './phone.js';
+import { Story } from './story.js';
 
 const $ = (id) => document.getElementById(id);
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -113,8 +124,8 @@ traffic.peds = peds.list;
 const police = new Police(world, scene, Q, traffic, peds, {
   get player() { return player; }, collide: (v) => collide(v), visible: inView, snd: () => (snd.on ? snd : null), say: (p, t, d) => peds.speak(p, t, d, 1), sfx: (k, o) => snd.play(k, o),
   changed: (n, old) => { snd.ui('yildiz', 0.8, 1 + n * 0.06); if (!old) toast('POLİS PEŞİNDE!', 1.8); hudT = 0; },
-  clear: (esc) => { if (esc) { toast('İzini kaybettirdin', 2); snd.ui('nokta', 0.8); } hudT = 0; },
-  bust: () => arrest(), popped: (v) => { snd.at('patlak', v.x, v.z, { vol: 1.2, ref: 14 }); shake = 0.5; toast('Lastikler patladı!', 1.6); },
+  clear: (esc, n) => { if (esc && n) { stat('kacis'); if (n >= 5) stat('kacis5'); } if (esc) { toast('İzini kaybettirdin', 2); snd.ui('nokta', 0.8); } hudT = 0; },
+  bust: () => arrest(), hot: () => guns.hot > 0, fire: (p, o) => guns.npcFire(p, o), popped: (v) => { snd.at('patlak', v.x, v.z, { vol: 1.2, ref: 14 }); shake = 0.5; toast('Lastikler patladı!', 1.6); },
 });
 const post = makePost(renderer, scene, camera, Q);
 
@@ -128,7 +139,7 @@ const BRAND = {
 };
 const SIGNKINDS = new Set(['supermarket', 'convenience', 'pharmacy', 'bakery', 'restaurant', 'fast_food', 'cafe', 'bank', 'clothes', 'shoes', 'butcher', 'greengrocer',
   'mobile_phone', 'electronics', 'hardware', 'furniture', 'jewelry', 'hairdresser', 'optician', 'pastry', 'confectionery', 'kiosk', 'books', 'stationery',
-  'department_store', 'variety_store', 'car_repair', 'beauty', 'florist', 'cosmetics', 'chemist', 'nuts', 'dairy', 'general', 'bag', 'post_office', 'ice_cream', 'car', 'tailor', 'dry_cleaning']);
+  'department_store', 'variety_store', 'car_repair', 'beauty', 'florist', 'cosmetics', 'chemist', 'nuts', 'dairy', 'general', 'bag', 'post_office', 'ice_cream', 'car', 'tailor', 'dry_cleaning', 'avci', 'otocu']);
 function signStyle(p) {
   if (!p.n || !SIGNKINDS.has(p.k)) return null;
   if (BRAND[p.n]) return BRAND[p.n];
@@ -136,8 +147,11 @@ function signStyle(p) {
   if (p.k === 'bakery' || p.k === 'pastry') return { bg: '#6d3f1c', fg: '#ffe9b0', label: p.n.toLocaleUpperCase('tr') };
   if (['restaurant', 'fast_food', 'cafe'].includes(p.k)) return { bg: '#8b1a1a', fg: '#fff4d6', label: p.n };
   if (p.k === 'bank') return { bg: '#0d3b66', fg: '#fff', label: p.n };
+  if (p.k === 'avci') return { bg: '#24361f', fg: '#f3e3b0', label: p.n.toLocaleUpperCase('tr') };
+  if (p.k === 'otocu') return { bg: '#c23b12', fg: '#fff', label: p.n.toLocaleUpperCase('tr') };
   return { bg: '#222', fg: '#ffd84a', label: p.n };
 }
+{ const f = world.pois.find((p) => /ftz/i.test(p.n || '')); addPlaces(world, [{ x: 4215, z: 8765 }, ...(f ? [f] : [])]); }
 buildings.setPois(world.pois, signStyle);
 const poiByChunk = new Map();
 for (const p of world.pois) { const [cx, cz] = world.chunkOf(p.x, p.z); const k = world.ckey(cx, cz); let a = poiByChunk.get(k); if (!a) poiByChunk.set(k, a = []); a.push(p); }
@@ -244,12 +258,17 @@ const failed = new Map();
 const gaveUp = (j) => { const f = failed.get(j.k + j.t); return !!f && f.n >= 2 && performance.now() - f.t < 15000; };
 
 // ---------------------------------------------------------------- oyuncu
-const player = { x: 0, z: 0, y: 0, vy: 0, heading: 0, onGround: true, vehicle: null, money: 500, speed: 0, hp: 100, down: 0, held: 0 };
-let swearOn = true; try { swearOn = localStorage.getItem('geciorenKufur') !== '0'; } catch (e) {}
-player.mesh = makePerson({ hero: true, height: 1.78, skin: '#d9a77f', hair: '#1c1410', top: '#4c4a3f', bottom: '#3d4c68', shoe: '#dcdcd8' });
+const player = { x: 0, z: 0, y: 0, vy: 0, heading: 0, onGround: true, vehicle: null, money: 500, speed: 0, hp: 100, armor: 0, sta: 1, down: 0, held: 0, crouch: false, sky: null, skill: {} };
+let started = false, hudT = 0; let swearOn = true; try { swearOn = localStorage.getItem('geciorenKufur') !== '0'; } catch (e) {}
+// görünüş (karakter, giysi, saç) değişince gövde yeniden kurulur; yeri ve görünürlüğü korunur
+function dress(l) { const o = player.mesh, m = makePerson({ hero: true, ...l }); m.position.copy(o ? o.position : player); m.rotation.copy(o ? o.rotation : m.rotation); m.visible = o ? o.visible : true; scene.add(m); player.mesh = m; player.look = l; if (o) disposePerson(o); hudT = 0; }
+player.mesh = makePerson({ hero: true, ...CAST.kadir.look }); player.look = { ...CAST.kadir.look };
 scene.add(player.mesh);
-try { const s = JSON.parse(localStorage.getItem('geciorenSave') || 'null'); if (s && Number.isFinite(s.money)) { player.money = clamp(Math.round(s.money), 0, 1e7); player.done = s.done | 0; } } catch (e) {}
-const save = () => { try { localStorage.setItem('geciorenSave', JSON.stringify({ money: player.money, done: player.done || 0 })); } catch (e) {} };
+// kayıt: para, silahlar, istatistik, hikâye… Her bölüm kendi payını saves'e ekler
+let saved = {}, noSave = false; try { saved = JSON.parse(localStorage.getItem('geciorenSave') || '{}') || {}; } catch (e) {}
+if (Number.isFinite(saved.money)) player.money = clamp(Math.round(saved.money), 0, 1e8); player.done = saved.done | 0; player.stats = {}; for (const k in saved.stats || {}) if (Number.isFinite(saved.stats[k])) player.stats[k] = saved.stats[k]; for (const k in saved.skill || {}) player.skill[k] = clamp(+saved.skill[k] || 0, 0, 1);
+const saves = [(o) => Object.assign(o, { money: player.money, done: player.done || 0, stats: player.stats, skill: player.skill })];
+const save = () => { if (noSave) return; const o = {}; for (const f of saves) f(o); try { localStorage.setItem('geciorenSave', JSON.stringify(o)); } catch (e) {} };
 
 const hoods = new Hoods(world, scene);
 // başlangıç yerleri: Şenlik Mahallesi (Dutluk metrosu yanı) ya da FTZ AVM önü
@@ -316,36 +335,60 @@ const keys = {};
 const input = { run: false, jump: false, brake: false };
 let camYaw = 0, camPitch = 0.22, camDist = 5.5, lastLook = -10, now = 0, timeScale = 1;
 let gameMin = 13 * 60, weather = 0.15, weatherT = 0.15, headlights = false;
+// hava: c bulut, r yağmur, s kar; geçişler yumuşak
+const WX = { acik: { t: 'açık', c: 0.12 }, parcali: { t: 'parçalı bulutlu', c: 0.42 }, bulutlu: { t: 'bulutlu', c: 0.78 }, yagmur: { t: 'yağmurlu', c: 0.86, r: 0.6 }, firtina: { t: 'fırtınalı', c: 1, r: 1, g: 1 }, kar: { t: 'karlı', c: 0.8, s: 1 } }, WXO = ['acik', 'parcali', 'bulutlu', 'yagmur', 'firtina', 'kar'], wx = { k: 'acik', rain: 0, snow: 0, white: 0, wet: 0, T: 200, flash: 0, boltT: 5, now: false };
+function setWx(k) { wx.k = k; weatherT = WX[k].c; wx.T = 160 + Math.random() * 240; }
+function updateWx(dt) {
+  if ((wx.T -= dt) <= 0) { const r = Math.random(); setWx(r < 0.36 ? 'acik' : r < 0.6 ? 'parcali' : r < 0.75 ? 'bulutlu' : r < 0.9 ? 'yagmur' : r < 0.95 ? 'firtina' : 'kar'); } const W = WX[wx.k], k = wx.now ? 0.35 : 0.03; weather += (weatherT - weather) * Math.min(1, dt * k); const ok = weather > W.c - 0.22; if (Math.abs(weather - weatherT) < 0.02) wx.now = false;
+  const to = (a, b, sp) => a + clamp(b - a, -dt * sp, dt * sp); wx.rain = to(wx.rain, ok ? W.r || 0 : 0, 0.12); wx.snow = to(wx.snow, ok ? W.s || 0 : 0, 0.12); wx.white = to(wx.white, wx.snow > 0.5 ? 1 : 0, wx.snow > 0.5 ? 0.02 : 0.012); wx.wet = to(wx.wet, wx.rain > 0.1 ? 0.45 + wx.rain * 0.4 : 0, wx.rain > 0.1 ? 0.05 : 0.012);
+  if (wx.flash > 0) wx.flash -= dt * 3.4; if (W.g && wx.rain > 0.7 && (wx.boltT -= dt) <= 0) { wx.boltT = 5 + Math.random() * 14; wx.flash = 1; const d = 0.4 + Math.random() * 2.6; if (!metro.mode) snd.play('gok', { vol: 0.95 - d * 0.2, delay: d, rate: 0.9 + Math.random() * 0.2 }); }
+  traffic.grip = (1 - 0.22 * wx.wet - 0.38 * wx.white) * (player.ablOn && who === 'kadir' ? 1.7 : 1);
+}
 addEventListener('keydown', (e) => {
   // arama kutusuna yazarken oyun tuşları çalışmasın
   if (e.target instanceof HTMLInputElement) { if (e.code === 'Escape') toggleMap(); return; }
+  if (e.code === 'Tab' || (e.code === 'Space' && started)) e.preventDefault(); if (ui.on) { if (started) ui.keydown(e); return; }
   if (e.repeat) return; keys[e.code] = true;
-  if (!started) return;
+  if (!started || e.ctrlKey || e.metaKey) return; if (photo && photoKey(e.code)) return;
+  if (e.code === 'Tab') return ui.wheel(true); if ((e.code === 'Escape' && bmw.hidden)) return openMenu(); if (story?.key(e.code) || extra?.key(e.code)) return;
   if (e.code === 'KeyF' || e.code === 'Enter') action();
   if (e.code === 'KeyM' || (e.code === 'Escape' && !bmw.hidden)) toggleMap();
-  if (e.code === 'KeyX') missions.cancel();
+  if (e.code === 'KeyX') { if (task) task.cancel?.(); else missions.cancel(); }
   if (e.code === 'Space' && metro.mode === 'train') metro.skip();
   if (e.code === 'KeyH') honk();
   if (e.code === 'KeyE') talk();
+  if (e.code === 'KeyP') openPhone(); if (e.code === 'KeyB') ability(); if (e.code === 'KeyR' && player.vehicle) radio?.next();
   if (e.code === 'KeyQ') punch();
   if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey) toggleSound();
   if (e.code === 'KeyL') { headlights = !headlights; toast(headlights ? 'Farlar açık' : 'Farlar kapalı', 1); }
-  if (e.code === 'KeyC') camDist = camDist > 8 ? 4 : camDist > 5 ? 9 : 6;
+  if (e.code === 'KeyC' || e.code === 'KeyV') nextCam();
+  if (e.code === 'KeyR' && !player.vehicle) guns.reload();
+  if (e.code === 'KeyZ' && !player.vehicle) crouchKey();
+  if (/^Digit\d$/.test(e.code)) { const n = +e.code[5], id = GUNS[n ? n - 1 : 9]; if (guns.own[id]) guns.equip(id); }
   if (e.code === 'KeyT') { gameMin = (gameMin + 60) % 1440; sky.lastEnv = -1e9; toast('Saat ' + clockStr(), 1); }
-  if (e.code === 'KeyY') { weatherT = weatherT > 0.5 ? 0.1 : 0.85; toast(weatherT > 0.5 ? 'Hava kapanıyor' : 'Hava açılıyor', 1.2); }
+  if (e.code === 'KeyY') { const i = (WXO.indexOf(wx.k) + 1) % WXO.length; setWx(WXO[i]); wx.now = true; toast('Hava: ' + WX[wx.k].t, 1.2); }
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyH') honk(false); });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyH') honk(false); if (e.code === 'Tab') ui.wheel(false, true); });
 // pencere odağı gidince tuş/joystick basılı kalmasın (karakter kendi kendine yürürdü)
-const letGo = () => { for (const k in keys) keys[k] = false; input.jump = input.brake = false; joy.id = look.id = null; joy.x = joy.y = 0; $('joyknob').style.transform = ''; honk(false); };
+const letGo = () => { for (const k in keys) keys[k] = false; input.jump = input.brake = false; joy.id = look.id = null; joy.x = joy.y = 0; $('joyknob').style.transform = ''; honk(false); guns.press(false); guns.aim = false; };
 addEventListener('blur', letGo); document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); save(); } }); addEventListener('pagehide', () => save());
 const canvas = renderer.domElement;
 // fare kilitliyken sol tık yumruk atar
-canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && started && document.pointerLockElement === canvas) punch(); });
-canvas.addEventListener('click', () => { if (!IS_TOUCH && started && $('bigmapwrap').hidden) canvas.requestPointerLock?.()?.catch?.(() => {}); });
+canvas.addEventListener('mousedown', (e) => { if (!started || document.pointerLockElement !== canvas) return; if (e.button === 0) guns.press(true); else if (e.button === 2) guns.aim = true; });
+addEventListener('mouseup', (e) => { if (e.button === 0) guns.press(false); else if (e.button === 2 && !IS_TOUCH) guns.aim = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('click', () => { if (!IS_TOUCH && started && $('bigmapwrap').hidden) lockPointer(); });
+// Esc fareyi bırakır: bizim bırakmadığımız her durumda menü açılır
+let ownUnlock = false; const lockPointer = () => { if (!IS_TOUCH && started && document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch?.(() => {}); }, unlockPointer = () => { if (document.pointerLockElement) { ownUnlock = true; document.exitPointerLock(); } };
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { ownUnlock = false; return; } if (!ownUnlock && started && !ui.on && bmw.hidden && ui.w.hidden && !photo) openMenu(); ownUnlock = false; });
 addEventListener('mousemove', (e) => {
-  if (document.pointerLockElement === canvas) { camYaw -= e.movementX * 0.0023; camPitch = clamp(camPitch + e.movementY * 0.0019, -0.4, 1.25); lastLook = now; }
+  if (document.pointerLockElement === canvas) turnCam(e.movementX * 0.0023, e.movementY * 0.0019);
 });
-addEventListener('wheel', (e) => { if ($('bigmapwrap').hidden) camDist = clamp(camDist + Math.sign(e.deltaY) * 0.8, 2.5, 18); }, { passive: true });
+// tekerlek: yayayken birden çok silah varsa silah değiştirir, yoksa kamerayı yaklaştırır
+addEventListener('wheel', (e) => { if (!$('bigmapwrap').hidden || !started || ui?.on) return; if (!player.vehicle && !metro.mode && Object.keys(guns.own).length > 1 && !e.altKey) guns.step(Math.sign(e.deltaY)); else camDist = clamp(camDist + Math.sign(e.deltaY) * 0.8, 2.5, 18); }, { passive: true });
+let sens = clamp(+saved.bakis || 1, 0.3, 2.5); saves.push((o) => { o.bakis = +sens.toFixed(2); });
+function turnCam(dx, dy) { if (player.cut) return; const k = sens * (camera.fov < 45 ? camera.fov / 60 : guns.aiming ? 0.75 : 1); camYaw -= dx * k; camPitch = clamp(camPitch + dy * k, camLow(), 1.25); lastLook = now; }
+const camLow = () => (guns.aiming || camMode === 3 || player.sky || player.vehicle?.type === 'heli' ? -1.15 : -0.4);
 const joy = { id: null, x: 0, y: 0, cx: 0, cy: 0 }, look = { id: null, x: 0, y: 0 };
 if (IS_TOUCH) {
   const J = $('joy'), K = $('joyknob');
@@ -353,20 +396,21 @@ if (IS_TOUCH) {
   addEventListener('touchmove', (e) => {
     for (const t of e.changedTouches) {
       if (t.identifier === joy.id) { let dx = t.clientX - joy.cx, dy = t.clientY - joy.cy; const l = Math.hypot(dx, dy); if (l > 56) { dx *= 56 / l; dy *= 56 / l; } joy.x = dx / 56; joy.y = dy / 56; K.style.transform = `translate(${dx}px,${dy}px)`; }
-      else if (t.identifier === look.id) { camYaw -= (t.clientX - look.x) * 0.006; camPitch = clamp(camPitch + (t.clientY - look.y) * 0.004, -0.4, 1.25); look.x = t.clientX; look.y = t.clientY; lastLook = now; }
+      else if (t.identifier === look.id) { turnCam((t.clientX - look.x) * 0.006, (t.clientY - look.y) * 0.004); look.x = t.clientX; look.y = t.clientY; }
     }
   }, { passive: false });
   const endT = (e) => { for (const t of e.changedTouches) { if (t.identifier === joy.id) { joy.id = null; joy.x = joy.y = 0; K.style.transform = ''; } if (t.identifier === look.id) look.id = null; } };
   addEventListener('touchend', endT); addEventListener('touchcancel', endT);
   canvas.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; if (look.id === null) { look.id = t.identifier; look.x = t.clientX; look.y = t.clientY; } e.preventDefault(); }, { passive: false });
   const btn = (id, down, up) => { const b = $(id); b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); down(); }, { passive: false }); for (const ev of ['touchend', 'touchcancel']) b.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); up && up(); }); };
-  btn('tbF', () => action()); btn('tbM', () => toggleMap()); btn('tbH', () => honk(), () => honk(false)); btn('tbT', () => talk()); btn('tbP', () => punch());
+  btn('tbF', () => action()); btn('tbM', () => toggleMap()); btn('tbH', () => honk(), () => honk(false)); btn('tbT', () => talk()); btn('tbP', () => { if (guns.gun && player.vehicle) guns.press(true); else if (guns.gun) guns.press(true); else guns.fire(); }, () => guns.press(false));
   btn('tbJ', () => { if (metro.mode === 'train') metro.skip(); else input.jump = true; }, () => { input.jump = false; });
   btn('tbB', () => { input.brake = true; }, () => { input.brake = false; });
+  btn('tbA', () => { guns.aim = !guns.aim; }); btn('tbC', () => crouchKey()); btn('tbPh', () => openPhone()); btn('tbMe', () => openMenu());
   btn('tbR', () => { input.run = !input.run; $('tbR').classList.toggle('on', input.run); });
 }
 function axes() {
-  let f = 0, s = 0;
+  let f = 0, s = 0; if (player.cut) return [0, 0];
   if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
   if (keys.KeyA || keys.ArrowLeft) s -= 1; if (keys.KeyD || keys.ArrowRight) s += 1;
   if (joy.id !== null) { f -= joy.y; s += joy.x; }
@@ -385,7 +429,7 @@ addEventListener('click', (e) => { if (e.target.closest?.('button')) snd.ui('tik
 let honkT = 0;
 function honk(on = true) {
   if (!on || !player.vehicle) return snd.honk(false);
-  const v = player.vehicle, [fx, fz] = v.fwd(); if (v.type === 'police') { v.setSiren(!v.siren); snd.ui('tik', 0.6); return; } snd.honk(true, v.type); if (now - honkT > 0.4) { honkT = now; peds.honk(v.x, v.z, fx, fz); }
+  const v = player.vehicle, [fx, fz] = v.fwd(); if (v.lamps) { v.setSiren(!v.siren); snd.ui('tik', 0.6); return; } snd.honk(true, v.type); if (now - honkT > 0.4) { honkT = now; peds.honk(v.x, v.z, fx, fz); }
 }
 
 // ---------------------------------------------------------------- yardımcılar
@@ -394,7 +438,7 @@ function toast(s, dur = 2.2) { const t = $('toast'); t.textContent = s; t.style.
 const clockStr = () => { const h = Math.floor(gameMin / 60) % 24, m = Math.floor(gameMin % 60); return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
 // ---------------------------------------------------------------- konuşma
 const nearPed = () => (player.vehicle || metro.mode || busy || player.down || player.held ? null : peds.nearest(player.x, player.z));
-function talk() { const pd = nearPed(); if (!pd) return; player.heading = Math.atan2(-(pd.x - player.x), -(pd.z - player.z)); peds.talk(pd); hudT = 0; }
+function talk() { if (ui.on || busy || player.cut) return; const q = spot(); if (q) { if (q.off) toast(q.off, 1.4); else q.run(); hudT = 0; return; } const pd = nearPed(); if (!pd) return; player.heading = Math.atan2(-(pd.x - player.x), -(pd.z - player.z)); peds.talk(pd); hudT = 0; }
 // yol tarifi için bilgiler: "120 metre ileride"
 function talkInfo() {
   const rel = (x, z) => { const a = angDiff(camYaw, Math.atan2(-(x - player.x), -(z - player.z))); return Math.abs(a) < 0.7 ? 'ileride' : Math.abs(a) > 2.4 ? 'arka tarafta' : a > 0 ? 'sol tarafta' : 'sağ tarafta'; };
@@ -462,7 +506,7 @@ async function goTo(x, z, text, hood) {
   await travel(x, z, player.heading, text, () => { placeAt(x, z, hood); return { x: player.x, z: player.z, h: player.heading }; });
 }
 function action() {
-  if (busy || player.down || player.held) return; if (metro.mode) return metro.interact();
+  if (player.cut) return void story?.key('KeyF'); if (busy || player.down || player.held) return; if (metro.mode) return metro.interact();
   if (!player.vehicle) { const d = metro.door(player.x, player.z); if (d) return void metro.goDown(d.e); }
   toggleVehicle();
 }
@@ -470,7 +514,7 @@ function action() {
 // ---------------------------------------------------------------- yumruk, can, yakalanma
 const punchS = { t: 0, side: 1, hit: false };
 function punch() {
-  if (!started || busy || metro.mode || player.vehicle || player.down || player.held || punchS.t > 0 || !player.onGround) return;
+  if (!started || busy || metro.mode || player.vehicle || player.down || player.held || player.sky || player.cut || punchS.t > 0 || !player.onGround) return;
   punchS.t = 0.42; punchS.side ^= 1; punchS.hit = false; snd.at('savur', player.x, player.z, { vol: 0.7 });
   // en yakın kişiye (ya da arabaya) dön
   let b = null, bd = 2.3; for (const p of peds.list) { if (p.knock > 0 || p.look.kid) continue; const d = Math.hypot(p.x - player.x, p.z - player.z), a = Math.abs(angDiff(player.heading, Math.atan2(-(p.x - player.x), -(p.z - player.z)))), k = d + a * 0.35; if (d < 2.1 && k < bd + (p.mode === 'fight' ? 0.8 : 0)) { bd = k; b = p; } }
@@ -479,26 +523,28 @@ function punch() {
 function punchHit() {
   const fx = -Math.sin(player.heading), fz = -Math.cos(player.heading), p = punchS.at;
   if (p && !p.gone && p.knock <= 0 && Math.hypot(p.x - player.x, p.z - player.z) < 1.75) {
-    const r = peds.struck(p, fx, fz); shake = Math.max(shake, 0.16); if (r === 'cop') police.crime('polisvur', p.x, p.z); else if (r === 'ped') { police.crime('vur', p.x, p.z); if (p.knock > 0) police.crime('devir', p.x, p.z); } if (r === 'cop' && police.stars) { if (p.mode !== 'duty') police.enlist(p, null); police.shoutNow(p, 'hit'); } return;
+    const bat = guns.W.melee === 2; if (!p.look.kid) p.hp -= (bat ? 1 : 0) + (player.superP ? 9 : rage() ? 2 : 0) + (Math.random() < (player.skill.guc || 0) * 0.6 ? 1 : 0); skill('guc', 0.004); const r = peds.struck(p, fx, fz); if (bat) snd.at('bump', p.x, p.z, { vol: 0.9 }); shake = Math.max(shake, 0.16); if (r === 'cop') police.crime('polisvur', p.x, p.z); else if (r === 'ped' && !p.nocrime) { police.crime('vur', p.x, p.z); if (p.knock > 0) police.crime('devir', p.x, p.z); } if (r === 'cop' && police.stars) { if (p.mode !== 'duty') police.enlist(p, null); police.shoutNow(p, 'hit'); } return;
   }
   // arabaya vurmak: sürücü iner
-  for (const v of traffic.list) { const [cx, cz] = v.fwd(), dx = player.x + fx * 0.8 - v.x, dz = player.z + fz * 0.8 - v.z; if (Math.abs(dx * cx + dz * cz) < v.T.L / 2 + 0.1 && Math.abs(-dx * cz + dz * cx) < v.T.W / 2 + 0.1) { snd.crash(v.x, v.z, 4); if (v.unit || v.type === 'police') police.crime('tampon', v.x, v.z); else if (v.ai && !v.out && Math.abs(v.speed) < 3 && Math.random() < 0.7) peds.driverOut(v); else if (v.ai) driverSay(v); return; } }
+  for (const v of traffic.list) { const [cx, cz] = v.fwd(), dx = player.x + fx * 0.8 - v.x, dz = player.z + fz * 0.8 - v.z; if (Math.abs(dx * cx + dz * cz) < v.T.L / 2 + 0.1 && Math.abs(-dx * cz + dz * cx) < v.T.W / 2 + 0.1) { snd.crash(v.x, v.z, 4); damage.hurt(v, guns.W.melee === 2 ? 6 : 1.5, true); if (v.unit || v.type === 'police') police.crime('tampon', v.x, v.z); else if (v.ai && !v.out && Math.abs(v.speed) < 3 && Math.random() < 0.7) peds.driverOut(v); else if (v.ai) driverSay(v); return; } }
 }
 // arabadan inmeden söylenen
 function driverSay(v, why = 'crash') { const o = v.vp ??= { look: { sy: 1 }, an: { name: '' }, act: Math.random() < 0.5 ? 'm1' : 'm2', rate: 0.94 + Math.random() * 0.12, voice: { p: 95 + Math.random() * 35, f: 1 }, seed: Math.random(), say: 0 }; o.x = v.x; o.y = v.y - 0.4; o.z = v.z; o.say = 0; peds.swear(o, why, 2.2); }
-function hurt(n, by) {
-  if (player.down || player.held || busy || metro.mode || player.vehicle) return; player.hp -= n; player.calm = 0; shake = Math.max(shake, 0.35); snd.at('yumruk', player.x, player.z, { vol: 0.9 });
+function hurt(n, by) { if (player.vehicle) return; wound(n); }
+// her türlü yara: yelek önce onun payını düşer. Araçtayken can biterse araçtan inip yığılır
+function wound(n, why) {
+  if (player.down || player.held || busy || metro.mode || player.god || player.cut || !(n > 0)) return; if (rage()) n *= 0.4; if (player.armor > 0 && why) { const a = Math.min(player.armor, n * 0.8); player.armor -= a; n -= a; } player.hp -= n; player.calm = 0; shake = Math.max(shake, Math.min(0.5, 0.12 + n / 60)); snd.at('yumruk', player.x, player.z, { vol: 0.9 });
   const e = $('hurt'); e.style.opacity = clamp(0.35 + n / 60, 0.4, 0.9); clearTimeout(hurt.t); hurt.t = setTimeout(() => { e.style.opacity = player.hp < 30 ? 0.35 : 0; }, 160); hudT = Math.min(hudT, 0.05);
-  if (player.hp <= 0) { player.hp = 0; player.down = 1; punchS.t = 0; snd.voice(PAIN[0], { act: 'm1', voice: { p: 118, f: 1 }, x: player.x, z: player.z, look: {}, seed: 0.4 }, 1); }
+  if (player.hp <= 0) { if (player.vehicle) leaveVehicle(); if (player.sky) endSky(); guns.press(false); guns.aim = false; player.crouch = false; stat('bayilma'); player.hp = 0; player.down = 1; punchS.t = 0; snd.voice(PAIN[0], { act: 'm1', voice: { p: 118, f: 1 }, x: player.x, z: player.z, look: {}, seed: 0.4 }, 1); }
 }
 // en yakın karakol ya da hastane (haritadaki gerçek yerler)
 function nearestPoi(kind, re) { let b = null, bd = 1e9; for (const p of world.pois) { if (p.k !== kind || !p.n || (re && !re.test(p.n)) || !world.inWorld(p.x, p.z)) continue; const d = Math.hypot(p.x - player.x, p.z - player.z); if (d < bd) { bd = d; b = p; } } return b || { x: spawn.x, z: spawn.z, n: '' }; }
 async function sendTo(p, title, fee) {
   const pay = Math.min(player.money, fee); if (missions.cur) missions.end(); if (player.vehicle) leaveVehicle(); player.money -= pay; save();
   await travel(p.x, p.z, player.heading, `${title}${p.n ? '\n' + p.n : ''}${pay ? `\n−₺${pay}` : ''}`, () => { police.reset(); peds.fight0(); placeAt(p.x, p.z); return { x: player.x, z: player.z, h: player.heading }; }, 1100);
-  player.hp = 100; player.down = player.held = 0; player.mesh.userData.hu = 0; police.reset(); $('hurt').style.opacity = 0; player.mesh.rotation.set(0, player.heading, 0); hudT = 0;
+  if (title === 'YAKALANDIN' && guns.armed) toast('Silahlarına el konuldu', 2.4); if (title === 'YAKALANDIN') guns.drop(); player.hp = 100; player.down = player.held = 0; player.crouch = false; player.mesh.userData.hu = 0; police.reset(); $('hurt').style.opacity = 0; player.mesh.rotation.set(0, player.heading, 0); hudT = 0;
 }
-function arrest() { if (player.vehicle) leaveVehicle(); player.held = 0.01; player.fee = 100 + police.stars * 100; snd.ui('yakala', 0.9); snd.at('kelepce', player.x, player.z, { vol: 0.9, delay: 0.5 }); toast('YAKALANDIN!', 1.6); input.jump = false; }
+function arrest() { stat('yakalanma'); guns.press(false); guns.aim = false; player.crouch = false; if (player.sky) endSky(); if (player.vehicle) leaveVehicle(); player.held = 0.01; player.fee = 100 + police.stars * 100; snd.ui('yakala', 0.9); snd.at('kelepce', player.x, player.z, { vol: 0.9, delay: 0.5 }); toast('YAKALANDIN!', 1.6); input.jump = false; }
 // yerde yatma / teslim olma: oyuncu hareket etmez, kısa süre sonra karartılıp götürülür
 function updateHeld(dt) {
   const g = world.ground(player.x, player.z, player.y + 1.2); player.y = Math.max(g, player.y - 6 * dt); player.vy = 0; player.speed = 0; player.onGround = true; animate(player.mesh, dt, 0, player.held ? 'walk' : player.down > 0.8 ? 'down' : 'walk'); let tilt = 0;
@@ -507,35 +553,36 @@ function updateHeld(dt) {
   player.mesh.position.set(player.x, player.y + (tilt ? 0.12 : 0), player.z); player.mesh.rotation.set(tilt, player.heading, 0, 'YXZ');
 }
 function leaveVehicle() {
-  const v = player.vehicle, [fx, fz] = v.fwd(); let ex = v.x + fz * (v.T.W / 2 + 0.8), ez = v.z - fx * (v.T.W / 2 + 0.8);
+  const v = player.vehicle, [fx, fz] = v.fwd(), air = v.type === 'heli' && v.y - floorAt(v.x, v.z, v.y) > 6; if (v.T.two) v.stand = true; if (camMode === 4) camMode = 1; let ex = v.x + fz * (v.T.W / 2 + 0.8), ez = v.z - fx * (v.T.W / 2 + 0.8);
   if (world.insideBuilding(ex, ez)) { ex = v.x - fz * (v.T.W / 2 + 0.8); ez = v.z + fx * (v.T.W / 2 + 0.8); }
-  player.x = ex; player.z = ez; player.y = world.ground(ex, ez, v.y + 1); player.vehicle = null; v.player = false; v.vx = v.vz = 0; v.speed = 0; v.brake = false; v.setSiren(false);
+  player.x = ex; player.z = ez; player.y = air ? v.y : floorAt(ex, ez, v.y + 1); player.vy = 0; player.vehicle = null; if (air) { player.heading = v.heading; startSky(v.vx, v.vz); } v.player = false; v.vx = v.vz = 0; v.speed = 0; v.brake = false; v.setSiren(false);
   v.parked = v.parked || 'player'; player.calm = 0; snd.honk(false);
-  player.mesh.visible = true; $('speedo').hidden = true; camDist = 5.5; headSpot.intensity = 0; snd.leaveCar();
+  player.mesh.visible = true; $('speedo').hidden = true; camDist = air ? 8 : 5.5; radio?.stop(); headSpot.intensity = 0; snd.leaveCar();
 }
 
 // ---------------------------------------------------------------- araca bin/in
 function toggleVehicle() {
   if (player.vehicle) {
     const v = player.vehicle;
-    if (Math.abs(v.speed) > 5) { toast('Önce yavaşla!', 1); return; }
-    return leaveVehicle();
+    // giderken atlamak: hıza göre can yakar
+    const q = Math.abs(v.speed); if (v.type === 'heli' || q <= 5) return leaveVehicle(); const vx = v.vx, vz = v.vz; leaveVehicle(); vel[0] = vx * 0.6; vel[1] = vz * 0.6; v.vx = vx; v.vz = vz; v.speed = q * Math.sign(v.speed || 1); player.vy = 2.4; player.onGround = false; player.roll = 0.6; wound((q - 5) * 2.4); return;
   }
   let best = null, bd = 6.5;
-  for (const v of traffic.list) { const d = Math.hypot(v.x - player.x, v.z - player.z); if (d < bd) { bd = d; best = v; } }
-  if (!best) return;
+  for (const v of traffic.list) { const d = Math.hypot(v.x - player.x, v.z - player.z); if (d < bd && !v.wreck && !v.lock && Math.abs(v.y - player.y) < 3.5) { bd = d; best = v; } }
+  if (!best) return; player.crouch = false; guns.aim = false;
   const cop = best.type === 'police', drv = best.unit && !best.parked && ['chase', 'leave'].includes(police.units.find((u) => u.v === best)?.mode), mine = best.parked === 'start' || best.parked === 'player' || (!best.ai && !best.unit && !best.parked);
-  if ((best.ai && !best.out) || drv) {
+  if (best.rider) { const r = best.rider; dismount(best, 'steal'); peds.swear(r, 'steal', 2.2); }
+  else if ((best.ai && !best.out) || drv) {
     const [fx, fz] = best.fwd();
     const w = best.T.W / 2 + 0.9, sd = world.insideBuilding(best.x + fz * w, best.z - fx * w) ? -1 : 1;
     const pd = peds.eject(best.x + fz * w * sd, best.z - fx * w * sd, best.x, best.z, DRIVER[best.type], cop ? 'cop' : DRIVER[best.type] ? 'man' : undefined); if (cop) police.enlist(pd, null);
   }
   if (best.out) { const o = best.out; o.home = null; o.say = 0; peds.anger(o, 'steal', 2, 16); }
   best.ai = null; best.out = null; if (cop && !mine) { police.crime('polisaraba', best.x, best.z); best.setSiren(false); } else if (!mine) police.crime(best.parked ? 'park' : 'cal', best.x, best.z);
-  snd.unlock(); snd.enterCar(best, !best.parked);
+  if (!mine) stat('calinan'); snd.unlock(); if (best.type !== 'heli') snd.enterCar(best, !best.parked);
   if (best.parked) { traffic.parkSlots.delete(best.parked); best.parked = null; }
   player.vehicle = best; best.player = true; best.vx = -Math.sin(best.heading) * best.speed; best.vz = -Math.cos(best.heading) * best.speed;
-  player.mesh.visible = false; $('speedo').hidden = false; camDist = best.type === 'bus' ? 15 : best.type === 'van' ? 11 : 8.5;
+  best.stand = false; player.mesh.visible = !!best.T.two; $('speedo').hidden = false; camDist = best.type === 'bus' ? 15 : best.type === 'heli' ? 15 : best.type === 'van' || best.type === 'ambulans' ? 11 : best.T.two ? 5.8 : 8.5; if (best.type === 'heli') toast(IS_TOUCH ? 'YÜKSEL / ALÇAL tuşlarıyla uç' : 'Boşluk: yüksel · Shift: alçal\nWASD: yön', 3); radio?.start(best); extra?.entered(best);
 }
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -551,10 +598,12 @@ const dests = world.pois.filter((p) => p.n && DEST.has(p.k) && world.inWorld(p.x
 let gps = null, gpsT = 0, waypoint = null, hoodSeen = null;
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 const fmtD = (d) => d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km';
+// (x,z) çevresinin binaları ve zemini indi mi
+function ready(x, z) { const [cx, cz] = world.chunkOf(x, z), c = chunks.get(world.ckey(cx, cz)); return !!(c && c.terr) && world.tilesFor(x, z, 60).every((k) => tileLoaded.has(k)); }
 const metro = new Metro(world, scene, Q, {
   player, toast, fade, travel, yaw: () => camYaw, look: (h, p) => { camYaw = h; camPitch = p; }, turn: (d) => { camYaw += d; },
   sfx: (k, o) => snd.play(k, { keep: true, ...o }), announce: (t, g) => snd.announce(t, g), train: (...a) => snd.train(...a), onMode: () => { hudT = 0; gpsT = 0; },
-  ready: (x, z) => { const [cx, cz] = world.chunkOf(x, z), c = chunks.get(world.ckey(cx, cz)); return !!(c && c.terr) && world.tilesFor(x, z, 60).every((k) => tileLoaded.has(k)); },
+  ready,
 });
 const missions = new Missions(world, scene, {
   player, dests, esc: escapeHtml, toast, sfx: (k, v, r) => snd.ui(k, v, r), metro,
@@ -563,14 +612,50 @@ const missions = new Missions(world, scene, {
   // görev verenin sesi; arabaya binen yolcunun sesi arabayla gelir
   say: (n, g, ride, t) => { const q = GIVERS[n]; if (q && snd.vox.ready) snd.voice(t || q[1], { act: q[0], get x() { return ride ? player.x : g.x; }, get z() { return ride ? player.z : g.z; } }, 1); },
 });
-missionEl.addEventListener('pointerdown', (e) => { if (e.target.closest('.x')) { e.preventDefault(); if (missions.cur) missions.cancel(); else { waypoint = null; gps = null; } hudT = 0; } });
+// ---------------------------------------------------------------- ortak oyun nesnesi: silah, hasar, dükkân, hikâye… hepsi bunu kullanır
+const slowS = {}; let paused = false, photo = null, task = null, radio = null, extra = null, shops = null, story = null, phone = null, who = 'kadir'; const near = [];
+// Rıfat'ın özel yeteneği açıkken az yaralanır, sert vurur
+const rage = () => !!player.ablOn && who === 'rifat';
+const fx = new FX(world, scene, Q);
+const G = {
+  w: world, scene, camera, renderer, Q, player, traffic, peds, police, fx, snd, toast, touch: IS_TOUCH, metro, missions, hoods, sky, buildings, terrain, props, keys, input, saves, save, saved, near, LINES,
+  free: () => started && !busy && !paused && !metro.mode && !player.down && !player.held && !player.sky && !player.cut, punch, hud: () => ui.hud(), camYaw: () => camYaw, camPitch: () => camPitch, look: (y, q) => { camYaw = y; if (q !== undefined) camPitch = q; lastLook = now; }, now: () => now, real: () => performance.now() / 1000,
+  shake: (k) => { shake = Math.max(shake, k); }, kick: (k) => { camPitch = clamp(camPitch - k, -1.15, 1.25); camYaw += (Math.random() - 0.5) * k * 0.7; }, wound, stat, skill, floorAt, collide, axes, travel, goTo, fade, busy: () => busy > 0, toggleVehicle, startSky,
+  hitmark: (out, head) => { ui.hitmark(out, head); snd.ui('tik', out ? 0.9 : 0.5, out ? 0.7 : 1.3); if (out) { stat('etkisiz'); if (head) stat('kafa'); skill('nisan', 0.012); } },
+  leave: () => { if (player.vehicle) leaveVehicle(); }, dismount, onDown: (p, mine, head) => { extra?.down(p, mine, head); story?.down(p, mine); }, onBoom: (...a) => { story?.boom(...a); },
+  hitHeli: (d) => { if (police.hitHeli(d)) { stat('polisheli'); police.crime('heli', player.x, player.z); } },
+  slow: (k, v) => { if (v) slowS[k] = v; else delete slowS[k]; }, pause: (on) => { paused = on; if (on) { letGo(); unlockPointer(); } else lockPointer(); snd.duck?.(on); }, canWheel: () => G.free() && bmw.hidden, unlockPointer, relock: () => { if (!ui.on) lockPointer(); }, ability, abl: () => player.abl,
+  // para: yetmezse uyarır
+  pay(n, why) { if (player.money < n) { toast('Paran yetmiyor', 1.3); snd.ui('olmadi', 0.7); return false; } player.money -= n; stat('harcanan', n); snd.ui('kasa', 0.6); hudT = 0; save(); return true; },
+  earn(n, text) { player.money += n; stat('kazanilan', n); snd.ui('coin', 0.7); hudT = 0; if (text !== undefined) toast(`${text}\n+₺${n.toLocaleString('tr-TR')}`, 2.2); save(); },
+  minutes: () => gameMin, day: 0, addMinutes: (m) => { gameMin += m; while (gameMin >= 1440) { gameMin -= 1440; G.day++; } sky.lastEnv = -1e9; }, setGps, clearGps: () => { waypoint = null; gps = null; gpsT = 0; }, waypoint: () => waypoint, los: (...a) => police.los(...a), nearestPoi, findSpawn, resetCam: () => { camInit = false; }, setDist: (d) => { camDist = d; }, clockStr, hudNow: () => { hudT = 0; },
+  get task() { return task; }, set task(t) { task = t; hudT = 0; gpsT = 0; lastMission = ''; }, get camMode() { return camMode; }, set camMode(m) { camMode = m; }, get selfie() { return selfie; }, set selfie(b) { selfie = b; }, get photo() { return photo; }, set photo(v) { photo = v; },
+  get weather() { return wx.k; }, setWeather: (k) => { setWx(k); wx.now = true; }, get swear() { return swearOn; }, set swear(b) { swearOn = b; try { localStorage.setItem('geciorenKufur', b ? '1' : '0'); } catch (e) {} }, get sens() { return sens; }, set sens(v) { sens = v; }, escape: escapeHtml, fmtD,
+  WX, WXO, weatherName: () => WX[wx.k].t, ready, dress, toggleMap, get who() { return who; }, set who(k) { who = k; }, get extra() { return extra; }, get shops() { return shops; }, get story() { return story; }, get phone() { return phone; }, get radio() { return radio; },
+  hoodName: () => { const h = hoods.at(player.x, player.z); return h ? hoodLabel(h) : 'Keçiören'; }, quality: qName, setQuality: (q) => { try { localStorage.setItem('geciorenQ', q); } catch (e) {} location.hash = ''; location.search = '?q=' + q; },
+  // baştan başla: kayıt silinir, sayfa yenilenir (kapanırken yeniden yazılmasın diye kayıt durur)
+  wipe: () => { noSave = true; try { localStorage.removeItem('geciorenSave'); } catch (e) {} location.reload(); }, shot: () => { if (post) { post.use(scene); post.render(0.001, envNow); } else renderer.render(scene, camera); },
+};
+traffic.G = G; const guns = G.guns = new Arsenal(G), damage = G.damage = new Damage(G), ui = G.ui = new UI(G, $('hud')); guns.load(saved.guns); ui.hud(); player.armor = clamp(saved.armor | 0, 0, 100); player.chute = saved.chute | 0; player.abl = 1; saves.push((o) => { o.guns = guns.save(); o.armor = Math.round(player.armor); o.chute = player.chute | 0; });
+radio = new Radio(G); shops = new Shops(G); extra = new Extra(G); phone = new Phone(G); story = new Story(G);
+function stat(k, n = 1) { player.stats[k] = (player.stats[k] || 0) + n; extra?.check(k); }
+const SKILL = { nefes: 'Nefes', nisan: 'Nişancılık', surus: 'Sürüş', guc: 'Güç', ucus: 'Uçuş' };
+function skill(k, n) { const a = player.skill[k] || 0, b = Math.min(1, a + n); player.skill[k] = b; if (Math.floor(b * 10) > Math.floor(a * 10)) toast(`${SKILL[k]} %${Math.floor(b * 10) * 10}`, 1.3); }
+// özel yetenek: zaman ağırlaşır (B ya da silah çarkından)
+function ability() { if (!G.free()) return; if (player.ablOn) { player.ablOn = false; G.slow('yetenek', 0); return; } if (player.abl < 0.15) return toast('Yetenek dolmadı', 1); if (who === 'kadir' && !player.vehicle) return toast('Kadir’in yeteneği\narabada işe yarar', 1.4); player.ablOn = true; G.slow('yetenek', who === 'rifat' ? 0.75 : 0.32); snd.ui('kusan', 0.6, 0.5); }
+// E ile kullanılacak en yakın yer (dükkân, ev, iş…): listedeki her sağlayıcı { t, run, d, off } ya da null döndürür
+let spotC = null, spotT = -1; function spot() { if (spotT === now) return spotC; spotT = now; spotC = null; if (busy || metro.mode || player.down || player.held || player.sky) return null; for (const f of near) { const q = f(); if (q && (!spotC || (q.d || 0) < (spotC.d || 0))) spotC = q; } return spotC; }
+function openMenu() { if (!started || busy || ui.on || player.cut) return; phone?.menu(); } function openPhone() { if (!started || busy || ui.on || player.cut || player.down || player.held) return; phone?.open(); }
+function photoKey(c) { return phone?.photoKey(c); }
+
+missionEl.addEventListener('pointerdown', (e) => { if (e.target.closest('.x')) { e.preventDefault(); if (task) task.cancel?.(); else if (missions.cur) missions.cancel(); else { waypoint = null; gps = null; } hudT = 0; } });
 // GPS'in o anki hedefi: görev > haritada seçilen nokta
-const goal = () => missions.target() || (waypoint && !missions.cur ? { x: waypoint.x, z: waypoint.z, kind: 'gps' } : null);
+const goal = () => (task ? task.goal || null : null) || missions.target() || (waypoint && !missions.cur ? { x: waypoint.x, z: waypoint.z, kind: 'gps' } : null);
 let lastMission = '';
 function missionUI() {
-  const i = missions.info(), t = goal(); let h = '';
+  const i = task ? task.info() : missions.info(), t = goal(); let h = '';
   const d = t ? fmtD(Math.hypot(t.x - player.x, t.z - player.z)) : '', X = '<button class="x" type="button" aria-label="İptal">✕</button>';
-  if (i) h = `<img src="${iconURL(i.kind)}" alt=""><div><div class="t">${i.title}</div>${i.warn ? `<b class="w">${i.warn}</b>` : i.text}<div class="r"><span class="tm${i.low ? ' low' : ''}">${i.time}</span>${i.extra ? ` · ${i.extra}` : ''}${d ? ` · ${d}` : ''}</div></div>${X}`;
+  if (i) h = `<img src="${iconURL(i.kind)}" alt=""><div><div class="t">${i.title}</div>${i.warn ? `<b class="w">${i.warn}</b>` : i.text}<div class="r">${[i.time ? `<span class="tm${i.low ? ' low' : ''}">${i.time}</span>` : '', i.extra, d].filter(Boolean).join(' · ')}</div></div>${i.noX ? '' : X}`;
   else if (waypoint) h = `<img src="${iconURL('gps')}" alt=""><div><div class="t">GPS</div>Hedefe ${d}</div>${X}`;
   else if (!metro.mode) { const g = missions.nearestGiver(); if (g && g.d < 450) h = `<img src="${iconURL(g.g.type)}" alt=""><div><div class="t">YAKINDA İŞ VAR</div>${escapeHtml(g.g.name)} · ${fmtD(g.d)}</div>`; }
   if (h !== lastMission) { missionEl.innerHTML = lastMission = h; }
@@ -579,7 +664,7 @@ function missionUI() {
 const mk = $('mk'), mkImg = $('mkimg'), mkTxt = $('mktxt'), mkArr = $('mkarr'), mkV = new THREE.Vector3(); let mkKind = '', mkKey = '', mkY = 0;
 function updateMarker() {
   let t = null, small = false;
-  if (started && !metro.mode && bmw.hidden && !black) { t = goal(); if (!t && !missions.cur) { const g = missions.nearestGiver(); if (g && g.d > 22 && g.d < 450) { t = { x: g.g.x, z: g.g.z, kind: g.g.type }; small = true; } } }
+  if (started && !metro.mode && bmw.hidden && !black) { t = goal(); if (!t && !missions.cur && !task) { const g = missions.nearestGiver(); if (g && g.d > 22 && g.d < 450) { t = { x: g.g.x, z: g.g.z, kind: g.g.type }; small = true; } } }
   if (!t) { if (!mk.hidden) mk.hidden = true; return; }
   const key = (t.x | 0) + ',' + (t.z | 0); if (key !== mkKey) { mkKey = key; mkY = world.ground(t.x, t.z); } if (AQ.frame % 60 === 0) mkY = world.ground(t.x, t.z);
   if (t.kind !== mkKind) { mkKind = t.kind; mkImg.src = iconURL(t.kind); } mk.hidden = false; mk.classList.toggle('sm', small);
@@ -652,15 +737,16 @@ function drawMinimap() {
   else if (metro.ok) for (const e of metro.ents) put(e.x, e.z, 'durak', 6);
   if (!missions.cur && !metro.mode) { const ng = missions.nearestGiver(); for (const g of missions.givers) put(g.x, g.z, g.type, 7.5, ng && ng.g === g); }
   for (const i of missions.items) put(i.x, i.z, 'topla', 5);
+  if (!metro.mode) for (const q of [shops, story, extra]) q?.icons(put, player.x, player.z, R);
   const tgt = goal(); if (tgt) put(tgt.x, tgt.z, tgt.kind, 9, true);
   // polis (kovalarken kırmızı-mavi, kenarda da görünür), kavgacılar
   if (!metro.mode) {
     const dot = (x, z, r, col, clampIt) => { const dx = (x - player.x) * S, dz = (z - player.z) * S; let rx = dx * c - dz * sn, rz = dx * sn + dz * c; const l = Math.hypot(rx, rz); if (l > maxR) { if (!clampIt) return; rx *= maxR / l; rz *= maxR / l; } mctx.beginPath(); mctx.arc(W / 2 + rx, W / 2 + rz, r * u, 0, 7); mctx.fillStyle = col; mctx.fill(); mctx.lineWidth = 1.5 * u; mctx.strokeStyle = '#fff'; mctx.stroke(); };
     const fl = Math.floor(now * 2) & 1 ? '#ff2b38' : '#2f6bff'; for (const v of traffic.list) if (v.type === 'police' && !v.player) { const on = v.siren; dot(v.x, v.z, on ? 5.5 : 4, on ? fl : '#5b83d6', on && police.stars); }
-    for (const p of peds.list) if (p.mode === 'duty') dot(p.x, p.z, 3.6, fl); else if (p.mode === 'fight') dot(p.x, p.z, 3.6, '#ff5a3c'); if (police.heli?.on) dot(police.heli.x, police.heli.z, 6.5, fl, true);
+    for (const p of peds.list) if (p.mode === 'duty') dot(p.x, p.z, 3.6, fl); else if (p.mode === 'fight' || (p.foe && p.knock <= 0)) dot(p.x, p.z, 3.6, '#ff5a3c', !!p.foe); else if (p.pal) dot(p.x, p.z, 3.6, '#4d9bff', true); if (police.heli?.on) dot(police.heli.x, police.heli.z, 6.5, fl, true);
   }
   // can: haritanın alt kenarında yay
-  if (!metro.mode) { const a0 = Math.PI * 0.86, a1 = Math.PI * 0.14, hp = clamp(player.hp / 100, 0, 1), arc = (e, col, w) => { mctx.beginPath(); mctx.arc(W / 2, W / 2, W / 2 - 5 * u, a0, a0 + (a1 - a0) * e, true); mctx.strokeStyle = col; mctx.lineWidth = w * u; mctx.stroke(); }; mctx.lineCap = 'round'; arc(1, 'rgba(0,0,0,.72)', 8); if (hp > 0.01) arc(hp, hp < 0.35 ? '#ff4b3e' : '#63d868', 5); }
+  if (!metro.mode) { const a0 = Math.PI * 0.86, a1 = Math.PI * 0.14, hp = clamp(player.hp / 100, 0, 1), arc = (e, col, w) => { mctx.beginPath(); mctx.arc(W / 2, W / 2, W / 2 - 5 * u, a0, a0 + (a1 - a0) * e, true); mctx.strokeStyle = col; mctx.lineWidth = w * u; mctx.stroke(); }; mctx.lineCap = 'round'; arc(1, 'rgba(0,0,0,.72)', 8); if (hp > 0.01) arc(hp, hp < 0.35 ? '#ff4b3e' : '#63d868', 5); if (player.armor > 0.5) { const q0 = Math.PI * 1.14, e = player.armor / 100; mctx.beginPath(); mctx.arc(W / 2, W / 2, W / 2 - 5 * u, Math.PI * 1.86 - Math.PI * 0.72 * e, Math.PI * 1.86); mctx.strokeStyle = 'rgba(0,0,0,.72)'; mctx.lineWidth = 8 * u; mctx.stroke(); mctx.strokeStyle = '#58b7ff'; mctx.lineWidth = 5 * u; mctx.stroke(); } }
   // oyuncu
   const h = (player.vehicle ? player.vehicle.heading : player.heading) - camYaw;
   mctx.save(); mctx.translate(W / 2, W / 2); mctx.rotate(-h); mctx.scale(u * 0.5, u * 0.5);
@@ -693,7 +779,7 @@ function buildBigMap() {
 function toggleMap() {
   bmw.hidden = !bmw.hidden;
   if (bmw.hidden) { mapCard(null); $('hoodlist').hidden = true; return; }
-  document.exitPointerLock?.();
+  unlockPointer();
   if (!MAPC) buildBigMap();
   bm.cx = player.x; bm.cz = player.z; bm.sel = null; if (!bm.s) bm.s = Math.min(big.clientWidth, big.clientHeight) / 3000;
   drawBig();
@@ -727,6 +813,7 @@ function drawBig() {
     const r = bm.roads[k]; if (!r.n || seen.has(r.n) || !vis(r.bb)) continue; let b = 0, bi = 0; for (let i = 0; i < r.p.length - 2; i += 2) { const L = Math.hypot(r.p[i + 2] - r.p[i], r.p[i + 3] - r.p[i + 1]); if (L > b) { b = L; bi = i; } }
     g.font = '600 11px system-ui'; const tw = g.measureText(r.n).width; if (b * bm.s < tw * 0.8) continue; const [x, y] = scr((r.p[bi] + r.p[bi + 2]) / 2, (r.p[bi + 1] + r.p[bi + 3]) / 2); if (x < 0 || y < 0 || x > W / d || y > H / d) continue;
     seen.add(r.n); let a = Math.atan2(r.p[bi + 3] - r.p[bi + 1], r.p[bi + 2] - r.p[bi]); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI; g.save(); g.translate(x, y); g.rotate(a); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeText(r.n, 0, 0); g.fillStyle = '#22252a'; g.fillText(r.n, 0, 0); g.restore(); } }
+  { const put = (x, z, k, r) => { const [X, Y] = scr(x, z); if (X > -20 && Y > -20 && X < W / d + 20 && Y < H / d + 20) drawIcon(g, k, X, Y, r * 1.35); }; const [mx, mz] = [bm.cx, bm.cz]; if (bm.s > 0.16) shops?.icons(put, mx, mz, Math.hypot(W, H) / d / bm.s / 2); for (const q of [story, extra]) q?.icons(put, mx, mz, 1e5); }
   if (!missions.cur) for (const q of missions.givers) drawIcon(g, q.type, ...scr(q.x, q.z), 10);
   for (const i of missions.items) drawIcon(g, 'topla', ...scr(i.x, i.z), 7);
   const t = goal(); if (t) drawIcon(g, t.kind, ...scr(t.x, t.z), 12); if (bm.pin) { const [x, y] = scr(bm.pin.x, bm.pin.z); drawIcon(g, 'gps', x, y, 9); }
@@ -783,15 +870,19 @@ big.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.deltaY > 0 ?
 $('bmclose').onclick = () => toggleMap();
 
 // ---------------------------------------------------------------- güncelleme
-let walkT = 0; const vel = [0, 0], footEnv = { y: 0, vy: 0, g: (x, z) => world.ground(x, z, player.y + 1) };
+let walkT = 0; const vel = [0, 0], footEnv = { y: 0, vy: 0, rev: false, g: (x, z) => floorAt(x, z, player.y) };
+// yer: üstündeysek çatı da sayılır
+function floorAt(x, z, y) { const g = world.ground(x, z, y + 1.2), b = world.insideBuilding(x, z); return b && y > b.top - 0.7 && b.top > g ? b.top : g; }
 function updateFoot(dt) {
-  if (player.down || player.held) return updateHeld(dt);
-  const [f, s] = axes(); if (punchS.t > 0) { punchS.t -= dt; if (!punchS.hit && punchS.t < 0.26) { punchS.hit = true; punchHit(); } }
+  if (player.down || player.held) return updateHeld(dt); if (player.sky) return updateSky(dt);
+  const [f, s] = axes(), aiming = guns.aiming; if (punchS.t > 0) { punchS.t -= dt; if (!punchS.hit && punchS.t < 0.26) { punchS.hit = true; punchHit(); } }
   // can, dayak yedikten 6 sn sonra dolmaya başlar
   player.calm = (player.calm || 0) + dt; if (player.calm > 6 && player.hp < 100) { player.hp = Math.min(100, player.hp + dt * 9); if (player.hp > 30) $('hurt').style.opacity = 0; } if (player.hitT > 0) player.hitT -= dt;
   const run = keys.ShiftLeft || keys.ShiftRight || input.run;
   // tuşa basınca önce yürür, basılı tutunca hafif koşuya geçer; Shift ile koşar
-  const sp = punchS.t > 0 ? 1.2 : run ? (player.boost > 0 ? 8.6 : 6.8) : 1.75 + 1.4 * clamp((walkT - 0.7) / 0.5, 0, 1); if (player.boost > 0) player.boost -= dt;
+  // koşmak nefes tüketir; bitince bir süre hafif koşu
+  const tired = !player.superR && player.sta <= 0.02 || (player.tired && player.sta < 0.3); player.tired = tired; { const go = run && !aiming && !player.crouch && !tired && Math.hypot(f, s) > 0.5; player.sta = clamp(player.sta + (go ? -dt / (26 + 34 * (player.skill.nefes || 0)) : dt / 9), 0, 1); if (go) skill('nefes', dt / 900); }
+  const sp = punchS.t > 0 ? 1.2 : aiming ? (player.crouch ? 1.1 : 1.9) : player.crouch ? (run ? 2.6 : 1.5) : run && !tired ? (player.superR ? 13 : player.boost > 0 ? 8.6 : 6.8) : 1.75 + 1.4 * clamp((walkT - 0.7) / 0.5, 0, 1); if (player.boost > 0) player.boost -= dt;
   const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = -fz, rz = fx;
   let mx = fx * f + rx * s, mz = fz * f + rz * s; const l = Math.hypot(mx, mz);
   let v = 0; walkT = l > 0.6 ? walkT + dt : 0; if (l > 1) { mx /= l; mz /= l; } if (l <= 0.08) mx = mz = 0;
@@ -803,14 +894,16 @@ function updateFoot(dt) {
     const slope = (world.ground(nx, nz, player.y + 1) - player.y) / Math.max(0.001, vl * dt);
     const k = slope > 0 ? clamp(1 - slope * 0.7, 0.45, 1) : 1;
     player.x += vel[0] * dt * k; player.z += vel[1] * dt * k;
-    if (l > 0.08) player.heading += angDiff(player.heading, Math.atan2(-mx, -mz)) * Math.min(1, dt * 9);
+    if (l > 0.08 && !aiming) player.heading += angDiff(player.heading, Math.atan2(-mx, -mz)) * Math.min(1, dt * 9);
     v = vl * k;
   }
+  // nişanda gövde hedefe bakar, bacaklar gidilen yöne döner; geriye giderken adımlar ters işler
+  footEnv.rev = false; if (aiming) { let d = l > 0.08 ? angDiff(camYaw, Math.atan2(-mx, -mz)) : clamp(angDiff(camYaw, player.heading), -0.7, 0.7); if (Math.abs(d) > 1.9) { d += d > 0 ? -Math.PI : Math.PI; footEnv.rev = true; } player.heading += angDiff(player.heading, camYaw + clamp(d, -0.9, 0.9)) * Math.min(1, dt * 11); }
   collide(player, 0.35);
   // araçlarla itişme
   for (const c of traffic.list) {
     const dx = player.x - c.x, dz = player.z - c.z, d = Math.hypot(dx, dz), m = c.T.W / 2 + 0.4;
-    if (d < c.T.L / 2 + 0.4) {
+    if (d < c.T.L / 2 + 0.4 && Math.abs(c.y - player.y) < 1.9) {
       const [cfx, cfz] = c.fwd(), along = dx * cfx + dz * cfz, side = dx * -cfz + dz * cfx;
       if (Math.abs(along) < c.T.L / 2 + 0.3 && Math.abs(side) < m) {
         if (Math.abs(c.speed) > 4 && !c.player) { if (!(player.hitT > 0)) { player.hitT = 1.2; snd.at('bump', player.x, player.z, { vol: 0.9 }); hurt(clamp(Math.abs(c.speed) * 2.4, 8, 45), c); if (player.down) return; } player.vy = 3; player.onGround = false; }
@@ -818,26 +911,55 @@ function updateFoot(dt) {
       }
     }
   }
-  const g = world.ground(player.x, player.z, player.y + 1.2);
-  if ((keys.Space || input.jump) && player.onGround) { player.vy = 4.8; player.onGround = false; snd.at('dur', player.x, player.z, { vol: 0.5 }); }
+  const g = floorAt(player.x, player.z, player.y);
+  if ((keys.Space || input.jump) && player.onGround && !player.crouch && !player.cut) { player.vy = player.superJ ? 13 : 4.8; player.onGround = false; snd.at('dur', player.x, player.z, { vol: 0.5 }); }
   player.vy -= 14 * dt; player.y += player.vy * dt;
-  if (player.y <= g) { if (!player.onGround && player.vy < -2.5) snd.at('inis', player.x, player.z, { vol: clamp(-player.vy / 9, 0.3, 1) }); player.y = g; player.vy = 0; player.onGround = true; }
-  player.speed = v;
-  player.mesh.position.set(player.x, player.y, player.z); player.mesh.rotation.set(0, player.heading, 0); footEnv.y = player.y; footEnv.vy = player.vy; animate(player.mesh, dt, v, player.onGround ? 'walk' : 'air', footEnv); if (punchS.t > 0) { const q = 1 - punchS.t / 0.42; punchPose(player.mesh, Math.sin(Math.PI * clamp((q - 0.12) / 0.75, 0, 1)), punchS.side); }
+  if (player.y <= g) { if (!player.onGround && player.vy < -2.5) snd.at('inis', player.x, player.z, { vol: clamp(-player.vy / 9, 0.3, 1) }); if (player.vy < -11.5 && !player.superJ) wound((-player.vy - 10.5) * 8); player.y = g; player.vy = 0; player.onGround = true; }
+  else if (player.vy < -8 && player.y - g > 14 && player.chute) return startSky(vel[0], vel[1]);
+  player.speed = v; if (player.down) return; player.cr = (player.cr || 0) + clamp((player.crouch ? 1 : 0) - (player.cr || 0), -dt * 4, dt * 4); if (player.roll > 0) player.roll -= dt;
+  player.mesh.position.set(player.x, player.y, player.z); player.mesh.rotation.set(0, player.heading, 0); footEnv.y = player.y; footEnv.vy = player.vy; animate(player.mesh, dt, v, player.onGround ? 'walk' : 'air', footEnv); if (punchS.t > 0) { const q = 1 - punchS.t / 0.42; punchPose(player.mesh, Math.sin(Math.PI * clamp((q - 0.12) / 0.75, 0, 1)), guns.W.melee === 2 ? 1 : punchS.side); }
+  posePlayer(dt, aiming);
+}
+// silahlı/eğilmiş duruş: yürüyüş duruşunun üstüne eklenir
+function posePlayer(dt, aiming) {
+  const m = player.mesh; if (player.cr > 0) crouchPose(m, player.cr); guns.k = clamp(guns.k + (aiming ? dt : -dt) * 6.5, 0, 1); if (selfie) { selfiePose(m); guns.attach(m, false, null); return; }
+  if (guns.gun && punchS.t <= 0) { const W = guns.W, r = gunPose(m, { k: guns.k, pitch: -camPitch, tw: angDiff(player.heading, camYaw), hold: W.hold, rec: guns.rec, rel: guns.rel > 0 ? 1 - guns.rel / guns.rel0 : 0 }); guns.attach(m, true, r ? r[0] : null, r ? r[1] + player.heading : 0); }
+  else guns.attach(m, guns.armed, null);
+}
+function crouchKey() { if (busy || metro.mode || player.down || player.held || player.sky || !player.onGround) return; player.crouch = !player.crouch; }
+// ---------------------------------------------------------------- hava: serbest düşüş ve paraşüt
+const chuteM = chute(); scene.add(chuteM);
+function startSky(vx = 0, vz = 0) { player.sky = { t: 0, k: 0, open: false, vx, vz }; player.onGround = false; player.crouch = false; guns.aim = false; camDist = 7; toast(IS_TOUCH ? 'ZIPLA: paraşütü aç' : 'Boşluk: paraşütü aç', 2.4); }
+function endSky() { player.sky = null; chuteM.visible = false; player.onGround = true; player.vy = 0; camDist = 5.5; player.y = floorAt(player.x, player.z, player.y + 1); player.mesh.rotation.set(0, player.heading, 0); vel[0] = vel[1] = 0; }
+function updateSky(dt) {
+  const S = player.sky, [f, s] = axes(); if ((keys.Space || input.jump) && !S.open && S.t > 0.5) { S.open = true; snd.at('parasut', player.x, player.z, { vol: 1 }); } const h = skydive(player, dt, f, s, floorAt); collide(player, 0.4);
+  if (h) { const ok = S.k > 0.5; if (ok) stat('parasut'); endSky(); snd.at('inis', player.x, player.z, { vol: 1 }); if (!ok) wound(Math.max(0, h - 8) * 9); return; }
+  const k = S.k, tilt = -1.25 * (1 - k); player.mesh.position.set(player.x, player.y + (1 - k) * 0.7, player.z); player.mesh.rotation.set(tilt, player.heading, 0, 'YXZ'); skyPose(player.mesh, S.t, k, s); guns.attach(player.mesh, false, null);
+  chuteM.visible = k > 0.02; if (chuteM.visible) { chuteM.position.set(player.x, player.y, player.z); chuteM.rotation.set(0, player.heading, -s * 0.22, 'YXZ'); chuteM.children.forEach((q) => { q.scale.set(0.15 + 0.85 * k, 1, 0.3 + 0.7 * k); q.position.y = 1.55 + 1.3 * k; }); }
+  if (now - lastLook > 1) camYaw += angDiff(camYaw, player.heading) * Math.min(1, dt * 2);
+}
+// ---------------------------------------------------------------- motosiklet sürücüleri (yapay zekâ)
+function dismount(v, how) {
+  const r = v.rider; v.rider = null; const [fx, fz] = v.fwd(), sp = v.speed; if (how !== 'steal' || v.ai) { v.vx = fx * sp * 0.5; v.vz = fz * sp * 0.5; v.ai = null; } v.stand = true; if (!r || r.gone) return; r.ride = null; r.mode = 'idle'; r.hold = 1; const s = world.insideBuilding(v.x + fz, v.z - fx) ? -1 : 1; r.x = v.x + fz * 0.95 * s; r.z = v.z - fx * 0.95 * s; r.y = world.ground(r.x, r.z, v.y + 1);
+  if (how === 'jump') peds.run(r, v.x, v.z, 6, true); else peds.knock(r, how === 'steal' ? 1.6 : 4.5, fz * s * 2 + fx * sp * 0.5, -fx * s * 2 + fz * sp * 0.5, 2, how === 'steal' ? 'steal' : 'hit');
+}
+function updateRiders() {
+  for (const v of traffic.list) { if (v.type !== 'moto' || !v.ai) continue; if (v.rider && v.rider.gone) v.rider = null; if (v.rider || Math.hypot(v.x - player.x, v.z - player.z) > 150) continue;
+    const p = peds.person(Math.random() < 0.88 ? 'man' : 'woman', v.x, v.z, v.heading, 'ride'); p.mode = 'ctl'; p.ride = v; v.rider = p; p.ctl = (q, dt, d) => { const b = q.ride; if (!b || b.gone || d > 175) return peds.drop(q); q.x = b.x; q.z = b.z; q.y = b.y; q.h = b.heading; q.h2 = undefined; q.v = 0; }; }
 }
 function updateCar(dt) {
-  const v = player.vehicle, [f, s] = axes();
+  const v = player.vehicle, [f, s] = axes(); if (v.wreck) return leaveVehicle(); if (v.type === 'heli') return updateHeli(v, dt, f, s);
   traffic.drive(v, dt, { f, s, hand: keys.Space || input.jump || input.brake }, collide);
-  if (v.lastHit > 6) { snd.crash(v.x, v.z, v.lastHit); if (v.lastHit > 10) peds.scare(v.x, v.z, 16); if (v.lastHit > 12) police.crime('kaza', v.x, v.z); v.damage += v.lastHit; }
+  if (v.lastHit > 6) { snd.crash(v.x, v.z, v.lastHit); if (v.lastHit > 10) peds.scare(v.x, v.z, 16); if (v.lastHit > 12) police.crime('kaza', v.x, v.z); v.damage += v.lastHit; damage.crash(v, v.lastHit, v.hitN.nx, v.hitN.nz); if (v.T.two && v.lastHit > 9) return thrown(v, v.lastHit); if (v.lastHit > 13) wound((v.lastHit - 13) * 1.6); }
   // diğer araçlarla çarpışma
   for (const o of traffic.list) {
-    if (o === v) continue; const dx = o.x - v.x, dz = o.z - v.z, d = Math.hypot(dx, dz), m = (v.T.W + o.T.W) / 2 + Math.min(v.T.L, o.T.L) * 0.25;
+    if (o === v || Math.abs(o.y - v.y) > 2.4) continue; const dx = o.x - v.x, dz = o.z - v.z, d = Math.hypot(dx, dz), m = (v.T.W + o.T.W) / 2 + Math.min(v.T.L, o.T.L) * 0.25;
     if (d < m && d > 0.01) {
       const nx = dx / d, nz = dz / d, push = m - d, rel = (v.vx - (o.vx || 0)) * nx + (v.vz - (o.vz || 0)) * nz;
       v.x -= nx * push * 0.6; v.z -= nz * push * 0.6; o.x += nx * push * 0.4; o.z += nz * push * 0.4;
       if (rel > 0) { v.vx -= nx * rel * 0.7; v.vz -= nz * rel * 0.7; }
       if (rel > 3) {
-        snd.crash(v.x + dx / 2, v.z + dz / 2, rel); if (rel > 8) peds.scare(v.x, v.z, 18); o.crashT = 5; const own = v.vx * nx + v.vz * nz; if (o.unit) { o.vx += nx * rel * 0.55; o.vz += nz * rel * 0.55; } shake = Math.max(shake, clamp(rel / 30, 0, 0.5));
+        snd.crash(v.x + dx / 2, v.z + dz / 2, rel); if (rel > 8) peds.scare(v.x, v.z, 18); o.crashT = 5; const own = v.vx * nx + v.vz * nz; if (o.unit) { o.vx += nx * rel * 0.55; o.vz += nz * rel * 0.55; } shake = Math.max(shake, clamp(rel / 30, 0, 0.5)); damage.crash(v, rel * 0.75, -nx, -nz); damage.crash(o, rel, nx, nz); if (own > 3) o.byMe = true; if (o.rider && rel > 3.5) { dismount(o, 'fall'); police.crime('carp', o.x, o.z); } if (v.T.two && rel > 9) return thrown(v, rel);
         if (o.type === 'police' && !o.parked) { if (own > 2.5) police.crime('tampon', o.x, o.z); } else if (rel > 9) police.crime('kaza', o.x, o.z);
         // sürücü ya iner ya camdan söver
         if (o.ai) { o.speed *= 0.3; if (o.type === 'police') { police.crime('tampon', o.x, o.z); police.alert(); } else if (!o.out && rel > 4.5 && !police.stars && Math.random() < 0.6 && peds.driverOut(o)) { /* indi */ } else if (!o.out) driverSay(o); }
@@ -847,10 +969,10 @@ function updateCar(dt) {
   // yaya çarpması
   const [fx, fz] = v.fwd();
   for (const pd of peds.list) {
-    if (pd.knock > 0) continue; const d = Math.hypot(pd.x - v.x, pd.z - v.z), av = Math.abs(v.speed);
+    if (pd.knock > 0 || pd.ride || Math.abs(pd.y - v.y) > 2.5) continue; const d = Math.hypot(pd.x - v.x, pd.z - v.z), av = Math.abs(v.speed);
     // önüne araba gelen kenara atlar
     if (av > 6 && d < av * 0.8 + 4 && !(pd.jump > now)) { const sg = Math.sign(v.speed), ah = ((pd.x - v.x) * fx + (pd.z - v.z) * fz) * sg, sd = (pd.x - v.x) * -fz + (pd.z - v.z) * fx; if (ah > 0 && Math.abs(sd) < 1.8) { pd.jump = now + 3; const q = sd < 0 ? 1 : -1; if (pd.mode === 'duty') { pd.x += fz * q * 1.6; pd.z -= fx * q * 1.6; } else if (pd.look.kid || Math.random() < 0.7) { peds.run(pd, pd.x - fz * q, pd.z + fx * q, 0.9); pd.cuss = 1; if (Math.random() < 0.45) peds.swear(pd, 'near', 1.5); } } }
-    if (d < v.T.L / 2 && Math.abs(v.speed) > 3) {
+    if (d < v.T.L / 2 && Math.abs(v.speed) > 3 && !pd.safe) {
       const along = (pd.x - v.x) * fx + (pd.z - v.z) * fz, side = Math.abs((pd.x - v.x) * -fz + (pd.z - v.z) * fx);
       if (Math.abs(along) < v.T.L / 2 + 0.3 && side < v.T.W / 2 + 0.3) {
         // çocuklara araba çarpmaz: hep yana sıçrarlar
@@ -860,7 +982,7 @@ function updateCar(dt) {
       }
     }
   }
-  player.x = v.x; player.z = v.z; player.y = v.y;
+  player.x = v.x; player.z = v.z; player.y = v.y; if (v.T.two) { player.mesh.position.copy(v.mesh.position); player.mesh.quaternion.copy(v.mesh.quaternion); ridePose(player.mesh, v.steer * 1.6); } guns.attach(player.mesh, false, null);
   $('kmh').textContent = Math.round(Math.abs(v.speed) * 3.6);
   snd.drive(dt, v.speed, v.speed < -0.5 ? -f : f, v.slip || 0);
   // gece farlar
@@ -870,18 +992,40 @@ function updateCar(dt) {
     headSpot.target.position.set(v.x + fx * 30, world.ground(v.x + fx * 30, v.z + fz * 30, v.y + 2), v.z + fz * 30); headSpot.target.updateMatrixWorld();
   }
 }
+// motosikletten savrulma
+function thrown(v, hit) { const vx = v.vx, vz = v.vz; leaveVehicle(); vel[0] = vx * 0.7; vel[1] = vz * 0.7; player.vy = 3.4; player.onGround = false; player.y += 0.6; shake = 0.6; wound(8 + (hit - 9) * 3.2); }
+function updateHeli(v, dt, f, s) {
+  const up = (keys.Space || input.jump ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight || input.brake ? 1 : 0), h = v.drive(dt, f, s, up, collide); if (h > 0) { damage.hurt(v, h, true); shake = Math.max(shake, 0.4); snd.crash(v.x, v.z, 6 + h / 4); wound(h * 0.25); } if (player.vehicle !== v) return;
+  player.x = v.x; player.z = v.z; player.y = v.y; $('kmh').textContent = Math.round(Math.hypot(v.vx, v.vz) * 3.6); snd.rotor(v.rpm, up); headSpot.intensity = 0; guns.attach(player.mesh, false, null);
+}
 const camPos = new THREE.Vector3(), camTarget = new THREE.Vector3(), camLook = new THREE.Vector3();
-let camInit = false, shake = 0;
+let camInit = false, shake = 0, camMode = 1, aimK = 0, headHid = false, selfie = false;
+const CAMS = ['Yakın kamera', 'Kamera', 'Uzak kamera', 'Birinci şahıs', 'Sinematik kamera'], cine = { x: 0, y: 0, z: 0, t: 0 }, camA = new THREE.Vector3(), camB = new THREE.Vector3();
+function nextCam() { const v = player.vehicle; camMode = (camMode + 1) % (v ? 5 : 4); if (v && v.type !== 'heli' && camMode < 3) camDist = [6, 8.5, 13][camMode] * (v.type === 'bus' ? 1.7 : v.T.two ? 0.72 : 1); else if (camMode < 3) camDist = v ? [11, 16, 26][camMode] : [3.4, 5.5, 9][camMode]; cine.t = 0; toast(CAMS[camMode], 0.9); }
+// birinci şahısta oyuncunun başı kameranın önünü kapatmasın
+function hideHead(on) { if (on === headHid) return; headHid = on; player.mesh.userData.bones.head.scale.setScalar(on ? 0.001 : 1); }
 function updateCamera(dt) {
-  const v = player.vehicle;
-  if (v && now - lastLook > 1.5) {
-    const moveYaw = Math.hypot(v.vx, v.vz) > 2 && v.speed > 0 ? Math.atan2(-v.vx, -v.vz) : v.heading;
-    camYaw += angDiff(camYaw, v.speed < -1 ? v.heading + Math.PI : moveYaw) * Math.min(1, dt * 3);
-    camPitch += (0.2 - camPitch) * Math.min(1, dt * 2);
+  const v = player.vehicle, aiming = guns.aiming && !v, fp = camMode === 3 && !player.down && !player.sky, scope = aiming && guns.W.scope && guns.aim;
+  if (v && now - lastLook > 1.5 && !guns.trig) {
+    const moveYaw = Math.hypot(v.vx, v.vz) > 2 && v.speed > 0 && v.type !== 'heli' ? Math.atan2(-v.vx, -v.vz) : v.heading;
+    camYaw += angDiff(camYaw, v.speed < -1 && v.type !== 'heli' && !fp ? v.heading + Math.PI : fp ? v.heading : moveYaw) * Math.min(1, dt * (fp ? 6 : 3));
+    camPitch += ((v.type === 'heli' ? 0.26 : fp ? 0.12 : 0.2) - camPitch) * Math.min(1, dt * 2);
+  } else if (!guns.aiming && !player.sky && v?.type !== 'heli' && !fp && camPitch < -0.4) camPitch += (-0.4 - camPitch) * Math.min(1, dt * 6);
+  hideHead((fp || scope) && !v); if (v?.T.two) player.mesh.visible = !fp; dash.visible = fp && !!v && !v.T.two && v.type !== 'heli';
+  aimK += clamp((aiming ? 1 : 0) - aimK, -dt * 6, dt * 6); if (shake > 0) shake -= dt; const jx = shake > 0 ? (Math.random() - 0.5) * shake * 0.3 : 0, jy = shake > 0 ? (Math.random() - 0.5) * shake * 0.3 : 0;
+  if (fp || scope) { // gözden bakış
+    const cp = Math.cos(camPitch), dx = -Math.sin(camYaw) * cp, dz = -Math.cos(camYaw) * cp, dy = -Math.sin(camPitch) + (scope ? 0 : 0.06);
+    if (v) { const [fx, fz] = v.fwd(), T = v.T, bus = v.type === 'bus', fw = v.type === 'heli' ? 1.9 : T.two ? 0.1 : T.glass[2][0] - (bus ? 0.4 : 0.55), sd = v.type === 'heli' || T.two ? 0 : -T.W * 0.21, h = v.type === 'heli' ? 1.75 : T.two ? 1.62 : T.glass[1][1] - 0.2; camera.position.set(v.x + fx * fw - fz * sd, v.y + h, v.z + fz * fw + fx * sd); const q = Math.sin(v.pitch) * fw; camera.position.y += q; if (dash.visible) { dash.position.copy(camera.position); dash.quaternion.copy(v.mesh.quaternion); dash.wheel.rotation.z = -v.steer * 3.4; } }
+    else { const y = player.y + 1.63 - 0.5 * (player.cr || 0) + (player.speed > 0.5 ? Math.sin(player.mesh.userData.phase * Math.PI * 4) * 0.018 : 0); camera.position.set(player.x + dx * 0.16 / Math.max(cp, 0.3), y, player.z + dz * 0.16 / Math.max(cp, 0.3)); }
+    camera.position.x += jx; camera.position.y += jy; camLook.set(camera.position.x + dx * 10, camera.position.y + dy * 10, camera.position.z + dz * 10); camera.lookAt(camLook); if (v) camera.rotateZ(v.roll * 0.8 + (v.T.two ? v.bodyRoll * 0.6 : 0)); camInit = false; return setFov(scope ? 13 : 72, dt * 4);
   }
-  const ty = player.y + (v ? (v.type === 'bus' ? 3.2 : 1.55) : 1.55);
+  if (camMode === 4 && v && v.type !== 'heli') { // yol kenarından çekim
+    const [fx, fz] = v.fwd(), sp = Math.hypot(v.vx, v.vz); cine.t -= dt; let d = Math.hypot(cine.x - v.x, cine.z - v.z); if (cine.t <= 0 || d > 62 || (cine.t < 5 && !police.los(cine.x, cine.z, v.x, v.z))) { for (let i = 0; i < 14; i++) { const a = 14 + sp * 1.4 + Math.random() * 10, q = (Math.random() < 0.5 ? -1 : 1) * (3 + Math.random() * 6), x = v.x + fx * a - fz * q, z = v.z + fz * a + fx * q; if (world.insideBuilding(x, z) || !police.los(x, z, v.x, v.z)) continue; cine.x = x; cine.z = z; cine.y = world.ground(x, z) + 0.6 + Math.random() * 4; break; } cine.t = 6.5; d = Math.hypot(cine.x - v.x, cine.z - v.z); }
+    camera.position.set(cine.x + jx, Math.max(cine.y, world.ground(cine.x, cine.z) + 0.5) + jy, cine.z); camLook.set(v.x, v.y + 0.9, v.z); camera.lookAt(camLook); camInit = false; return setFov(clamp(1500 / (d + 12), 20, 62), dt * 3);
+  }
+  const heli = v?.type === 'heli', ty = player.y + (v ? (v.type === 'bus' ? 3.2 : heli ? 2.2 : 1.55) : player.sky ? 1.9 : 1.55 - 0.45 * (player.cr || 0));
   camTarget.set(player.x, ty, player.z);
-  const d = camDist * (v ? 1 + Math.min(Math.abs(v.speed) / 40, 0.35) : 1);
+  const d = camDist * (v ? 1 + Math.min(Math.abs(v.speed) / (heli ? 90 : 40), 0.35) : 1);
   let cx = player.x + Math.sin(camYaw) * Math.cos(camPitch) * d, cz = player.z + Math.cos(camYaw) * Math.cos(camPitch) * d;
   let cy = ty + Math.sin(camPitch) * d;
   for (let i = 1; i <= 8; i++) {
@@ -891,14 +1035,24 @@ function updateCamera(dt) {
   }
   cy = Math.max(cy, world.ground(cx, cz, cy) + 0.5);
   camPos.set(cx, cy, cz);
+  if (aimK > 0) { // omuz üstü nişan: kamera sağ omzun arkasında, bakış tam nişan yönünde
+    const k = aimK * aimK * (3 - 2 * aimK), cp = Math.cos(camPitch), sp = Math.sin(camPitch), rx = Math.cos(camYaw), rz = -Math.sin(camYaw), py = player.y + 1.66 - 0.52 * (player.cr || 0); let side = 0.52, dd = 1.95; while (side > 0 && world.insideBuilding(player.x + rx * (side + 0.25), player.z + rz * (side + 0.25))) side -= 0.13; const ax = player.x + rx * side, az = player.z + rz * side;
+    for (let i = 1; i <= 6; i++) { const q = 1.95 * i / 6, x = ax + Math.sin(camYaw) * cp * q, z = az + Math.cos(camYaw) * cp * q, y = py + sp * q, b = world.insideBuilding(x, z); if ((b && y < b.top) || y < world.ground(x, z, y + 0.5) + 0.25) { dd = Math.max(0.35, q - 0.4); break; } }
+    camA.set(ax + Math.sin(camYaw) * cp * dd, py + sp * dd, az + Math.cos(camYaw) * cp * dd); camB.set(ax - Math.sin(camYaw) * cp * 3, py - sp * 3, az - Math.cos(camYaw) * cp * 3); camPos.lerp(camA, k); camTarget.lerp(camB, k);
+  }
   if (!camInit) { camera.position.copy(camPos); camLook.copy(camTarget); camInit = true; }
-  camera.position.lerp(camPos, v ? Math.min(1, dt * 10) : Math.min(1, dt * 18));
-  camLook.lerp(camTarget, Math.min(1, dt * 14));
-  if (shake > 0) { shake -= dt; camera.position.x += (Math.random() - 0.5) * shake * 0.3; camera.position.y += (Math.random() - 0.5) * shake * 0.3; }
+  camera.position.lerp(camPos, v ? Math.min(1, dt * 10) : Math.min(1, dt * (18 + 40 * aimK)));
+  camLook.lerp(camTarget, Math.min(1, dt * (14 + 46 * aimK)));
+  camera.position.x += jx; camera.position.y += jy;
   camera.lookAt(camLook);
-  const fov = 60 + (v ? Math.min(Math.abs(v.speed) * 0.45, 16) : 0);
-  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+  setFov(60 + (v ? Math.min(Math.abs(v.speed) * 0.45, 16) : 0) - (guns.aim && guns.aiming ? 12 : 0) + (player.sky && !player.sky.open ? 14 : 0), dt);
 }
+function setFov(fov, dt) { if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 7); camera.updateProjectionMatrix(); } }
+// birinci şahıs sürüşte ön göğüs ve direksiyon
+const dash = (() => {
+  const g = new THREE.Group(), dk = new THREE.MeshStandardMaterial({ color: '#17181b', roughness: 0.8 }), md = new THREE.MeshStandardMaterial({ color: '#2a2c30', roughness: 0.7 }), add = (geo, m, x, y, z, rx = 0) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.rotation.x = rx; g.add(q); return q; };
+  add(new THREE.BoxGeometry(1.7, 0.3, 0.5), dk, 0.36, -0.52, -0.82, 0.12); add(new THREE.BoxGeometry(0.42, 0.13, 0.2), md, 0, -0.36, -0.7, 0.2); add(new THREE.BoxGeometry(0.3, 0.2, 0.04), md, 0.4, -0.38, -0.6, -0.15); const w = g.wheel = new THREE.Group(); w.add(new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.017, 8, 28), md)); for (const a of [0, 2.2, -2.2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.18, 0.016), md); b.position.set(Math.sin(a) * 0.09, -Math.cos(a) * 0.09, 0); b.rotation.z = a; w.add(b); } const p = new THREE.Group(); p.position.set(0, -0.36, -0.46); p.rotation.x = -0.45; p.add(w); g.add(p); g.visible = false; scene.add(g); return g;
+})();
 
 // ---------------------------------------------------------------- uyarlanır kalite
 // Kare süresini izler. GPU yetişemiyorsa önce çözünürlüğü düşürür, yetmezse ayarları
@@ -959,16 +1113,16 @@ function adapt(interval, cpuMs) {
 // ---------------------------------------------------------------- döngü
 const clock = new THREE.Timer();
 const miniLast = { x: 0, z: 0, yaw: 0 };
-let started = false, hudT = 0, miniT = 0, fpsN = 0, fpsT = 0, spawnT = 0, frameMs = 16;
+let miniT = 0, fpsN = 0, fpsT = 0, spawnT = 0, frameMs = 16;
 let lastTs = 0;
 function frame(ts) {
   requestAnimationFrame(frame);
   const fs = performance.now(), interval = lastTs ? ts - lastTs : 16; lastTs = ts;
-  clock.update(ts); const dt = Math.min(0.05, clock.getDelta()); now += dt;
+  clock.update(ts); const real = Math.min(0.05, clock.getDelta()); let sl = 1; for (const k in slowS) sl = Math.min(sl, slowS[k]); const dt = paused ? 0 : real * sl; now += dt; if (snd.on) snd.slow?.(paused ? 1 : sl);
   // her bölüm ayrı korunur: birinde hata olursa oyun donmaz, çizim sürer
-  if (started && !busy) { try { update(dt); } catch (e) { frameError('güncelleme', e); } guardState(); }
+  if (started && !busy && !paused) { try { update(dt); } catch (e) { frameError('güncelleme', e); } guardState(); }
   try { stream(player.x, player.z, started ? (frameMs > 25 ? 3 : 6) : 24); } catch (e) { frameError('akış', e); }
-  if (!black) try { render(dt); updateMarker(); updateBubbles(dt); } catch (e) { frameError('çizim', e); }
+  if (!black) try { render(dt, real); updateMarker(); updateBubbles(dt); if (started) ui.frame(real, G); } catch (e) { frameError('çizim', e); }
   if (started) try { updateSound(dt); } catch (e) { frameError('ses', e); }
   fpsN++; const pn = performance.now(); if (!fpsT) fpsT = pn; if (pn - fpsT > 1000) { frameMs = (pn - fpsT) / fpsN; $('fps').textContent = `${Math.round(fpsN * 1000 / (pn - fpsT))} FPS · ${qName}${AQ.scale < 0.99 ? ' · çözünürlük %' + Math.round(AQ.scale * 100) : ''}${AQ.step ? ' · oto ' + AQ.step : ''}`; fpsN = 0; fpsT = pn; }
   adapt(interval, performance.now() - fs);
@@ -992,7 +1146,7 @@ function updateTraffic(dt) {
   for (let i = traffic.list.length - 1; i >= 0; i--) {
     const v = traffic.list[i]; if (!v) continue;
     const d = Math.hypot(v.x - player.x, v.z - player.z);
-    if (v.ai) { traffic.updateAI(v, dt, player); if (v.dead || d > 520) { v.remove(); continue; } }
+    if (v.script) v.script(v, dt); else if (v.ai) { traffic.updateAI(v, dt, player); if (v.dead || d > 520) { v.remove(); continue; } }
     else if (!v.player && !v.unit) {
       if (v.parked && d > 240 && v.parked !== 'start') { traffic.parkSlots.delete(v.parked); v.remove(); continue; }
       if ((!v.parked && d > 400) || (v.parked === 'start' && d > 1500)) { v.remove(); continue; }
@@ -1023,6 +1177,7 @@ function updateSound(dt) {
   if (!v) { const k = Math.floor(player.mesh.userData.phase * 2); if (k !== stepK) { stepK = k; if (player.speed > 0.5 && (player.onGround || under)) { const run = player.mesh.userData.r > 0.5; snd.step(player.x, player.z, run, run ? 0.42 : 0.34, !under && !world.nearestRoad(player.x, player.z, 2.5) && greenAt(player.x, player.z, 0) ? 'cim' : 'tas'); } } }
   if (!under) snd.traffic(traffic.list.filter((q) => q.ai), dt); else if (snd.cars.length) snd.traffic([], dt);
   { const me = v?.type === 'police' && v.siren ? v : null, L = under ? [] : police.units.filter((u) => u.v.siren).map((u) => u.v); if (me) L.push(me); if (!L.length && !police.heli?.on) { if (sirOn) { snd.quiet(); sirOn = false; } } else { sirOn = true; snd.sirens(L, me, !under && police.heli?.on ? police.heli : null, dt); } }
+  snd.rain(under ? 0 : wx.rain, !!v && camMode !== 4); if (v?.type !== 'heli') snd.rotor(0);
   snd.ambient(dt, { night: sky.night, hour: gameMin / 60, weather, speed: sp, under, people: sndPeople, green: sndGreen });
 }
 const GREEN = new Set(['park', 'grass', 'wood', 'pitch', 'scrub', 'field', 'farm', 'cem', 'play']);
@@ -1036,12 +1191,13 @@ function update(dt) {
     if (!player.vehicle && !busy && !player.down && !player.held) { const d = metro.door(player.x, player.z); if (d && d.f < 1.35 && d.s < 1.2) return void metro.goDown(d.e); }
   }
   missions.update(dt);
-  if (!missions.cur && waypoint && !metro.mode && Math.hypot(waypoint.x - player.x, waypoint.z - player.z) < 15) { waypoint = null; gps = null; toast('Hedefe vardın', 1.2); }
+  if (!missions.cur && !task && waypoint && !metro.mode && Math.hypot(waypoint.x - player.x, waypoint.z - player.z) < 15) { waypoint = null; gps = null; toast('Hedefe vardın', 1.2); }
   updateGps(dt);
   // saat / hava: gündüz 2 sn = 1 oyun dakikası (gün ~26 dk); gece 4 kat hızlı geçer (~5 dk)
-  gameMin = (gameMin + dt * timeScale * (0.5 + 1.5 * sky.night)) % 1440;
-  if (Math.random() < dt / 240) weatherT = Math.random() < 0.7 ? Math.random() * 0.35 : 0.6 + Math.random() * 0.35;
-  weather += (weatherT - weather) * dt * 0.02;
+  gameMin += dt * timeScale * (0.5 + 1.5 * sky.night); if (gameMin >= 1440) { gameMin -= 1440; G.day++; }
+  updateWx(dt); if (!metro.mode) { guns.update(dt); damage.update(dt); updateRiders(); } shops?.update(dt); story?.update(dt); extra?.update(dt); phone?.update(dt);
+  // yetenek harcanır, zamanla ve ustalıkla dolar
+  if (player.ablOn) { player.abl -= dt / ((who === 'rifat' ? 0.75 : 0.32) * 9); if (player.abl <= 0 || !G.free() || (who === 'kadir' && !player.vehicle)) { player.abl = Math.max(0, player.abl); player.ablOn = false; G.slow('yetenek', 0); } } else player.abl = Math.min(1, player.abl + dt / 70);
   hudT -= dt; if (hudT <= 0) { hudT = 0.25; updateHud(); }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
   if (areaT > 0) { areaT -= dt; if (areaT <= 0) $('area').classList.remove('on'); }
@@ -1056,7 +1212,7 @@ const setText = (id, t) => { const e = $(id); if (e.textContent !== t) e.textCon
 function updateHud() {
   { const n = police.stars, e = $('stars'), sure = police.seen || police.lost < 1 || !!player.held, k = `${n}|${sure}`; if (e.dataset.k !== k) { e.dataset.k = k; e.hidden = !n; e.classList.toggle('lost', !!n && !sure); e.setAttribute('aria-label', n ? `Aranma seviyesi: ${n}` : ''); [...e.children].forEach((c, i) => c.classList.toggle('on', i < n)); $('mapwrap').classList.toggle('pol', !!n); } }
   setText('money', '₺' + player.money.toLocaleString('tr-TR'));
-  setText('clock', clockStr() + (weather > 0.55 ? ' · Bulutlu' : weather > 0.3 ? ' · Parçalı bulutlu' : ' · Açık'));
+  setText('clock', clockStr() + (wx.snow > 0.2 ? ' · Karlı' : wx.rain > 0.15 ? (WX[wx.k].g ? ' · Fırtına' : ' · Yağmurlu') : weather > 0.55 ? ' · Bulutlu' : weather > 0.3 ? ' · Parçalı bulutlu' : ' · Açık'));
   const h = hoods.at(player.x, player.z), hn = h ? hoodLabel(h) : 'Keçiören'; let hint = '';
   if (metro.mode) {
     const st = metro.status(); $('metrohud').hidden = false; metroHud(st); setText('stname', metro.mode === 'platform' ? metro.st[metro.k].n + ' istasyonu' : 'M4 metro hattı'); setText('stsub', hn);
@@ -1067,24 +1223,26 @@ function updateHud() {
     setText('stname', r ? r.r.n : hn); setText('stsub', `${r ? hn + ' · ' : ''}Rakım ${Math.round(player.y + world.HMIN)} m`);
     // yeni mahalleye girince adını göster (sınırda gidip gelirken tekrarlama)
     if (h !== hoodSeen) { hoodT += 0.25; if (hoodSeen === null || hoodT > 1) { hoodSeen = h; hoodT = 0; if (h) { setText('area', hn); $('area').classList.add('on'); areaT = 3; snd.ui('semt', 0.55); } } } else hoodT = 0;
-    if (player.down || player.held) hint = '';
+    const kt = player.vehicle && !player.down ? extra?.hint() || (spot() ? `${IS_TOUCH ? '' : 'E: '}${spot().t}` : '') : '';
+    if (player.down || player.held) hint = ''; else if (kt) hint = kt;
     else if (police.stars && !police.seen && !player.vehicle && metro.door(player.x, player.z)) hint = `${IS_TOUCH ? 'METRO' : 'F'}: metroya inip saklan`;
     else if (!player.vehicle) {
       const d = metro.door(player.x, player.z);
       if (d) hint = `${IS_TOUCH ? 'METRO' : 'F'}: ${metro.st[d.e.k].n} metrosuna in (₺20)`;
       else if (traffic.list.some((v) => Math.hypot(v.x - player.x, v.z - player.z) < 6.5)) hint = IS_TOUCH ? 'BİN tuşuyla araca bin' : 'F ile araca bin';
-      const pd = nearPed(); if (pd && !IS_TOUCH && !d) hint = `E: ${pd.vendor ? 'simit al (₺15)' : 'konuş'}${hint ? ' · ' + hint : ''}`;
+      const sp = spot(); if (sp) hint = `${IS_TOUCH ? '' : 'E: '}${sp.t}`; const pd = sp ? null : nearPed(); if (pd && !IS_TOUCH && !d) hint = `E: ${pd.vendor ? 'simit al (₺15)' : 'konuş'}${hint ? ' · ' + hint : ''}`;
     }
   }
   const he = $('hint'); he.style.display = hint ? 'block' : 'none'; if (hint) setText('hint', hint);
   if (IS_TOUCH) { // düğmeler duruma göre: yalnız işe yarayanlar görünür
     const v = !!player.vehicle, T = metro.mode === 'train', P = metro.mode === 'platform';
-    const key = `${metro.mode}|${v}|${hint}`; if (key !== dockH) {
-      dockH = key; setText('tbF', v || T ? 'İN' : P ? (/çıkış/.test(hint) ? 'ÇIK' : 'BİN') : metro.door(player.x, player.z) ? 'METRO' : 'BİN'); setText('tbJ', T ? 'ATLA' : 'ZIPLA');
-      $('tbJ').hidden = v || P; $('tbR').hidden = v || T; $('tbP').hidden = v || !!metro.mode; setText('tbH', player.vehicle?.type === 'police' ? 'SİREN' : 'KORNA'); $('tbB').hidden = $('tbH').hidden = !v; if (!v) input.brake = false; if (v || metro.mode) input.jump = false;
+    const heli = player.vehicle?.type === 'heli', gun = guns.gun && !metro.mode && (!v || guns.W.one), key = `${metro.mode}|${player.vehicle?.type}|${hint}|${gun}|${!!player.sky}`; $('tbA').classList.toggle('on', guns.aim); $('tbC').classList.toggle('on', player.crouch); if (key !== dockH) {
+      $('touch').classList.toggle('heli', heli); $('touch').classList.toggle('araba', v && !heli); $('tbA').hidden = v || !gun; $('tbC').hidden = v || !!metro.mode; setText('tbP', gun ? 'ATEŞ' : 'VUR');
+      dockH = key; setText('tbF', v || T ? 'İN' : P ? (/çıkış/.test(hint) ? 'ÇIK' : 'BİN') : metro.door(player.x, player.z) ? 'METRO' : 'BİN'); setText('tbJ', T ? 'ATLA' : heli ? 'YÜKSEL' : player.sky ? 'PARAŞÜT' : 'ZIPLA'); setText('tbB', heli ? 'ALÇAL' : 'FREN');
+      $('tbJ').hidden = (v && !heli) || P; $('tbR').hidden = v || T; $('tbP').hidden = (v && !gun) || !!metro.mode; setText('tbH', player.vehicle?.lamps ? 'SİREN' : 'KORNA'); $('tbB').hidden = !v; $('tbH').hidden = !v || heli; if (!v) input.brake = false; if (v || metro.mode) input.jump = false;
     }
   }
-  if (IS_TOUCH) { const pd = nearPed(); $('tbT').hidden = !pd; if (pd) setText('tbT', pd.vendor ? 'SİMİT' : 'KONUŞ'); }
+  if (IS_TOUCH) { const q = spot(), pd = q ? null : nearPed(); $('tbT').hidden = !pd && !q; if (q) setText('tbT', q.b || 'KULLAN'); else if (pd) setText('tbT', pd.vendor ? 'SİMİT' : 'KONUŞ'); }
   missionUI();
 }
 function metroHud(st) {
@@ -1092,8 +1250,8 @@ function metroHud(st) {
   if (el.dataset.k !== key) { el.dataset.k = key; el.replaceChildren(...metro.st.map((s, i) => { const d = document.createElement('span'); d.textContent = s.n; d.className = i === st.to ? 'next' : i === st.k ? 'cur' : ''; return d; })); }
   setText('mtext', st.text);
 }
-const METRO_ENV = { night: 0, warm: 0, day: 1 };
-function render(dt) {
+const METRO_ENV = { night: 0, warm: 0, day: 1 }; let envNow = METRO_ENV;
+function render(dt, real = dt) {
   if (ctxLost) return;
   AQ.frame++;
   if (metro.mode) {
@@ -1102,12 +1260,12 @@ function render(dt) {
     if (post) { post.use(metro.scene); post.grade.uniforms.uSpeed.value = 0; post.render(dt, METRO_ENV); } else renderer.render(metro.scene, camera);
     return;
   }
-  updateCamera(dt); camera.updateMatrixWorld(); frus.setFromProjectionMatrix(frusM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); peds.render(camera);
-  const env = sky.update(gameMin, camera, player, dt, weather);
+  if (photo) phone.camera(real); else if (story?.camera(real) || extra?.camera(real)) camInit = false; else updateCamera(guns.aiming ? Math.max(dt, real * 0.6) : dt || real * 0.0001); camera.updateMatrixWorld(); frus.setFromProjectionMatrix(frusM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); peds.render(camera);
+  const env = envNow = sky.update(gameMin, camera, player, dt, weather);
   buildings.skyHor.value.setRGB(0.95, 1 - env.warm * 0.3, 1.05 - env.warm * 0.55).multiplyScalar(0.05 + env.day * 1.15); buildings.skyZen.value.setRGB(0.3, 0.52, 0.95).multiplyScalar(0.04 + env.day);
   buildings.setNight(env.night); props.setNight(env.night); traffic.night = env.night;
   headMat.emissiveIntensity = 0.2 + env.night * 4 + (headlights ? 3 : 0);
-  terrain.shared.uWet.value = clamp((weather - 0.6) * 2.5, 0, 0.8);
+  terrain.shared.uWet.value = wx.wet; terrain.shared.uSnow.value = wx.white; fx.update(dt, env, scene.fog?.density || Q.fog); fx.weather(dt, camera, wx.rain, wx.snow, env, false); if (wx.flash > 0) renderer.toneMappingExposure *= 1 + clamp(Math.sin(wx.flash * 17) * wx.flash, 0, 1) * 1.6;
   if (AQ.shadowSkip) renderer.shadowMap.needsUpdate = (AQ.frame & 1) === 0;
   if (post) { post.use(scene); post.grade.uniforms.uSpeed.value = player.vehicle ? clamp((Math.abs(player.vehicle.speed) - 18) / 25, 0, 1) : 0; post.render(dt, env); }
   else renderer.render(scene, camera);
@@ -1176,5 +1334,5 @@ sb.onclick = async () => {
   toast('GEÇİÖREN\'E HOŞ GELDİN', 2.5);
   if (SOFT_GPU) setTimeout(() => toast('Donanım hızlandırma kapalı:\noyun yavaş çalışabilir', 4), 3200);
 };
-window.__game = { police, punch, hurt, driverSay, setSwear: (b) => { swearOn = b; }, snd, sound: (dt) => updateSound(dt), talk, honk, world, player, traffic, peds, camera, scene, renderer, chunks, terrain, buildings, props, sky, post, THREE, toggleVehicle, setYaw: (y, p) => { camYaw = y; camPitch = p; lastLook = now + 1e6; }, setDist: (d) => { camDist = d; }, setTime: (m) => { gameMin = m; sky.lastEnv = -1e9; }, start: () => sb.onclick(), get started() { return started; }, AQ, setScale, degrade, drawMinimap, jobs: () => jobs.length + (active ? 1 : 0), stream, metro, missions, hoods, goTo, action, toggleMap, bm, Q, keys, input, get busy() { return busy; }, sim: (sec, dt = 0.05) => { for (let i = 0; i < sec / dt; i++) { if (busy) break; update(dt); } }, get gps() { return gps; }, get yaw() { return camYaw; }, setGps, selectHood, updateHud, startCar: () => startCar };
+window.__game = { G, guns, damage, fx, ui, wx, setWx, get shops() { return shops; }, get story() { return story; }, get extra() { return extra; }, get phone() { return phone; }, get radio() { return radio; }, startSky, wound, nextCam, get camPitch() { return camPitch; }, get camMode() { return camMode; }, set camMode(m) { camMode = m; }, crouchKey, ability, police, punch, hurt, driverSay, setSwear: (b) => { swearOn = b; }, snd, sound: (dt) => updateSound(dt), talk, honk, world, player, traffic, peds, camera, scene, renderer, chunks, terrain, buildings, props, sky, post, THREE, toggleVehicle, setYaw: (y, p) => { camYaw = y; camPitch = p; lastLook = now + 1e6; }, setDist: (d) => { camDist = d; }, setTime: (m) => { gameMin = m; sky.lastEnv = -1e9; }, start: () => sb.onclick(), get started() { return started; }, AQ, setScale, degrade, drawMinimap, jobs: () => jobs.length + (active ? 1 : 0), stream, metro, missions, hoods, goTo, action, toggleMap, bm, Q, keys, input, get busy() { return busy; }, sim: (sec, dt = 0.05) => { for (let i = 0; i < sec / dt; i++) { if (busy) break; update(dt); } }, get gps() { return gps; }, get yaw() { return camYaw; }, setGps, selectHood, updateHud, startCar: () => startCar };
 requestAnimationFrame(frame);

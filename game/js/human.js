@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { hash } from './world.js';
 import { BODY, POS, MRF, tints, makeRig, patchFrag, PBR, blobMat } from './body.js';
-import { gait, stride, stand, sit, arm, leg as kleg, look, fist, zero, STYLES, ss, TAU } from './motion.js';
+import { gait, stride, stand, sit, rideBike, arm, leg as kleg, look, fist, zero, STYLES, ss, TAU } from './motion.js';
 
 const sn = (t, f = 1, p = 0) => Math.sin(TAU * (t * f + p)), pulse = (a, b, c, d, t) => ss(a, b, t) * (1 - ss(c, d, t));
 // eşya ve davranış bayrakları
@@ -49,6 +49,8 @@ export const CLIPS = {
   sit: [60, 8, (b, R, t) => { sit(b, R, { h: R.seat, lean: 0.12, br: sn(t, 2), tw: 0.05 * sn(t) }); for (const s of ['L', 'R']) A(b, R, s, 0.155, 1.075, 0.33, 0.8, -0.6, 0.5, -0.25, 0.9, 0); look(b, 0.7 * pulse(0.15, 0.2, 0.38, 0.44, t) - 0.6 * pulse(0.6, 0.65, 0.82, 0.88, t)); }],
   tea: [72, 10, (b, R, t) => { const g = pulse(0.42, 0.5, 0.66, 0.76, t); sit(b, R, { h: R.seat, lean: 0.14 - 0.06 * g, br: sn(t, 3) }); A(b, R, 'R', 0.15 - 0.09 * g, 1.13 + 0.33 * g, 0.34 - 0.14 * g, 0.6, -1, 0.2, 0.15 + 0.5 * g, 0.5 * g, 0); fist(b, 'R', 0.75); A(b, R, 'L', 0.155, 1.075, 0.33, 0.8, -0.6, 0.5, -0.25, 0.9, 0); look(b, 0.5 * sn(t) * (1 - g), 0.1 * g); }],
   sitTalk: [72, 7, (b, R, t) => { const g = pulse(0.05, 0.13, 0.3, 0.4, t), h = pulse(0.5, 0.57, 0.75, 0.85, t), bt = Math.max(0, sn(t, 9)) * 0.04; sit(b, R, { h: R.seat, lean: 0.16 - 0.05 * h, br: sn(t, 2), tw: 0.1 * sn(t) }); A(b, R, 'R', 0.16 + 0.06 * g, 1.08 + (0.15 + bt) * g, 0.32 + 0.03 * g, 0.6, -1, 0.3, 0.1 * g - 0.2 * (1 - g), 0.9 - 1.4 * g, 0); A(b, R, 'L', 0.16 + 0.05 * h, 1.08 + (0.13 + bt) * h, 0.32 + 0.03 * h, 0.6, -1, 0.3, -0.2 * (1 - h), 0.9 - 1.4 * h, 0); look(b, 0.3 * sn(t), 0.05 * sn(t, 5)); }],
+  aim: [32, 2.4, (b, R, t, st) => { stand(b, R, { w: 0.15, fz: 0.13, lean: 0.05, tw: -0.1, br: sn(t, 2), sh: 0.1 * sn(t) }); A(b, R, 'R', 0.035, 1.415, 0.5, 0.5, -1, 0.1); A(b, R, 'L', -0.045, 1.37, 0.485, 0.5, -1, 0.1, 0, 0, 0.3); fist(b, 'R', 1); fist(b, 'L', 0.9); }],
+  ride: [4, 1, (b, R) => rideBike(b, R)],
   kick: [28, 0.85, (b, R, t) => { const g = pulse(0, 0.28, 0.3, 0.44, t), k = pulse(0.3, 0.46, 0.55, 1, t), up = pulse(0.02, 0.2, 0.75, 1, t), q = R.stand / 1.01, x = R.foot.x; stand(b, R, { sh: -0.7 * up, lean: -0.1 * k, w: 0.09, y: 0.02 * up, tw: -0.25 * g + 0.3 * k }); if (up > 0.001) { const m = legR; m(b, R, 0.09 * q, R.foot.h + (0.16 * g + 0.24 * k) * q, (0.3 * g - 0.52 * k) * q, -0.7 * g + 0.15 * k, up, x); } A(b, R, 'L', 0.3 + 0.1 * k, 1.05 + 0.1 * k, 0.05 + 0.15 * k, 0.8, -0.5, 0.5); A(b, R, 'R', 0.3, 1.02, 0.1 * g - 0.12 * k, 0.8, -0.5, 0.5); }],
 };
 const _k = new THREE.Quaternion(), _k2 = new THREE.Quaternion(), _k3 = new THREE.Quaternion();

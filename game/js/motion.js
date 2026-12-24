@@ -107,4 +107,8 @@ export function sit(b, R, o = {}) {
   const f = Math.min(R.l1 * 0.97, 0.5 * k); for (const s of ['L', 'R']) { const g = s === 'L' ? -1 : 1, d = s === 'L' ? (o.fl || 0) : (o.fr || 0); plant(b, R, s, g * sp * k, 0.05 * k - f - d, Math.min(0, -(R.foot.h + R.l2 - h - 0.13 * k) * 0), 0.16, 0, 0.12); b['cl' + s].rotation.set(0, 0, 0); b['fi' + s].rotation.set(0, 0, -g * 0.15); }
 }
 export const zero = (b, R) => { for (const n in b) { b[n].position.copy(R.L[n]); b[n].rotation.set(0, 0, 0, 'XYZ'); } };
+/** motosiklet sürüşü; s: gidon dönüşü */
+export function rideBike(b, R, s = 0, up = 0) {
+  zero(b, R); const k = R.stand / 1.01; sit(b, R, { h: 0.74 + up, lean: 0.42, sp: 0.16 }); b.hips.position.z += 0.17; for (const q of ['L', 'R']) { const g = q === 'L' ? -1 : 1; leg(b, R, q, g * 0.2 * k, 0.33 + up, 0.12, 0.1, 0, 0.25, 0.5); arm(b, R, q, g * 0.31, 1.03 + up, -0.44 - g * s * 0.14, 0.8, -0.5, 0.2, 0); fist(b, q, 0.9); } look(b, -s * 0.4, 0.22);
+}
 export { _o as footOut, foot as footAt, D2R, TAU };

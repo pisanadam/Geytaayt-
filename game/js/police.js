@@ -7,7 +7,17 @@ import { SAY, carCall } from './lines.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a), hyp = Math.hypot;
 // suç: [en az kaç yıldız, eklenen, aynı suçun yeniden sayılması için geçecek süre (sn)]
-const CRIME = { cal: [1, 0.6, 2], park: [0, 0.4, 2], carp: [1, 0.55, 1.6], vur: [0, 0.4, 0.3], devir: [1, 0.3, 0.3], polisvur: [2, 0.6, 0.6], poliscarp: [3, 0.7, 1.6], polisaraba: [3, 0.5, 2], tampon: [1, 0.35, 1.4], kaza: [0, 0.2, 2.5] };
+const CRIME = { cal: [1, 0.6, 2], park: [0, 0.4, 2], carp: [1, 0.55, 1.6], vur: [0, 0.4, 0.3], devir: [1, 0.3, 0.3], polisvur: [2, 0.6, 0.6], poliscarp: [3, 0.7, 1.6], polisaraba: [3, 0.5, 2], tampon: [1, 0.35, 1.4], kaza: [0, 0.2, 2.5],
+  silah: [1, 0.16, 1.2], nisan: [0, 0.25, 4], vurul: [2, 0.5, 0.5], polisvurul: [3, 0.45, 0.6], patlama: [2, 0.45, 1.5], soygun: [3, 0.4, 5], banka: [4, 0.4, 5], heli: [5, 0.5, 3] };
+// helikopter gövdesi (polisinki ve oyuncunun kullandığı); dönen: { g, rot: pervane, red: lamba }
+export function heliMesh(main, trim) {
+  const g = new THREE.Group(), navy = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.4, metalness: 0.3 }), wh = new THREE.MeshStandardMaterial({ color: main, roughness: 0.4 }), dk = new THREE.MeshStandardMaterial({ color: '#101317', roughness: 0.25, metalness: 0.4 }), add = (geo, m, x, y, z, rx = 0) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.rotation.x = rx; g.add(q); return q; };
+  add(new THREE.SphereGeometry(1.35, 16, 12).scale(0.85, 0.9, 1.55), wh, 0, 0, 0); add(new THREE.SphereGeometry(1.2, 14, 10).scale(0.8, 0.75, 1.0), dk, 0, 0.12, -1.05); add(new THREE.CylinderGeometry(0.22, 0.42, 4.6, 10), navy, 0, 0.35, 3.7, Math.PI / 2 - 0.05); add(new THREE.BoxGeometry(0.12, 1.5, 0.9), navy, 0, 1.0, 5.9); add(new THREE.BoxGeometry(1.9, 0.08, 0.5), navy, 0, 0.45, 5.4); add(new THREE.CylinderGeometry(0.14, 0.2, 0.7, 8), dk, 0, 1.4, 0.1); add(new THREE.BoxGeometry(2.34, 0.35, 2.2), navy, 0, -0.15, 0.4);
+  for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(0.06, 0.06, 3.2, 6), dk, s * 0.95, -1.55, 0, Math.PI / 2); for (const z of [-0.8, 0.8]) add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 5), dk, s * 0.85, -1.2, z); }
+  const rot = new THREE.Group(); for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.05, 0.3), dk); b.rotation.y = i * Math.PI / 2; rot.add(b); } const disc = new THREE.Mesh(new THREE.CircleGeometry(5.3, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#30343a', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })); rot.add(disc); rot.position.y = 1.78; g.add(rot);
+  const red = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff3030' })); red.position.set(0, -1.05, 0.6); g.add(red);
+  return { g, rot, red };
+}
 export class Police {
   // api: { player, collide(v), visible(x,y,z,r), snd(), say(kişi, metin, sn), sfx(ad, ayar), changed(yıldız, eski), clear(), bust(), popped() }
   constructor(world, scene, Q, traffic, peds, api) {
@@ -20,12 +30,14 @@ export class Police {
   // ---------- suç ----------
   // x, z: olay yeri. Hafif suç yalnız gören varsa sayılır
   crime(kind, x, z) {
-    if (this.busy) return; const [min, add, cd] = CRIME[kind]; if (this.recent[kind] > this.T) return; this.recent[kind] = this.T + cd;
+    if (this.busy || this.off) return; const [min, add, cd] = CRIME[kind]; if (this.recent[kind] > this.T) return; this.recent[kind] = this.T + cd;
     const cop = this.witness(x, z, 55), see = cop || this.peds.list.some((p) => p.knock <= 0 && hyp(p.x - x, p.z - z) < 38); if (!min && !see && !this.stars) return;
     const old = this.stars; this.heat = Math.min(5.9, Math.max(this.heat + add, min)); this.stars = Math.min(5, Math.floor(this.heat + 1e-6));
     if (this.stars) { this.last.x = x; this.last.z = z; this.lost = old ? Math.min(this.lost, 0) : -16; if (cop) this.alert(); } // ilk ekip yola çıkıp gelene kadar süre işlemez
     if (this.stars > old) { if (!old) { this.spawnT = cop ? 2.5 : rnd(3.5, 5.5); this.blockT = 10; this.sayT = 1; } this.api.changed(this.stars, old); }
   }
+  // doğrudan yıldız: n verilirse en az n, verilmezse bir artar (hikâye, hile)
+  star(n) { if (this.busy) return; const P = this.api.player, old = this.stars; this.stars = Math.min(5, n ? Math.max(old, n) : old + 1); this.heat = Math.max(this.heat, this.stars + 0.05); this.last.x = P.x; this.last.z = P.z; this.lost = old ? Math.min(this.lost, 0) : -16; this.alert(); if (this.stars > old) { if (!old) { this.spawnT = 2.5; this.blockT = 10; this.sayT = 1; } this.api.changed(this.stars, old); } }
   witness(x, z, R) { return this.peds.list.some((p) => p.cop && p.knock <= 0 && hyp(p.x - x, p.z - z) < R && this.los(p.x, p.z, x, z)) || this.tr.list.some((v) => v.type === 'police' && !v.player && !v.parked && hyp(v.x - x, v.z - z) < R + 15 && this.los(v.x, v.z, x, z)); }
   // civardaki devriye (yürüyen polis, trafikteki polis arabası) takibe katılır
   alert() {
@@ -43,6 +55,7 @@ export class Police {
     for (const p of this.peds.list) if (p.mode === 'duty' && p.knock <= 0) { const d = hyp(p.x - P.x, p.z - P.z); p.see = d < 50 && this.los(p.x, p.z, P.x, P.z); if (p.see && p.duty === 'chase') seen = true; }
     if (this.heli?.see) seen = true; if (seen && !this.seen && this.lost > 3) this.sayT = 0; this.seen = seen; if (seen) { this.last.x = P.x; this.last.z = P.z; }
   }
+  get lethal() { return this.stars >= 4 || (this.stars >= 2 && this.api.hot()); }
   get limit() { return 9 + this.stars * 5; } // görünmeden geçirilecek süre (sn)
   // ---------- araç çıkarma ----------
   spawnUnit() {
@@ -95,9 +108,9 @@ export class Police {
   shout(p, k) { if (p.say > 0.5) return; const V = this.api.player.vehicle; let t = pick(SAY[k]); if (t.startsWith('{A}, ')) { const c = V ? carCall(V.color, V.type) : 'Hey sen,', r = t[5].toLocaleUpperCase('tr') + t.slice(6), X = this.api.snd()?.vox; t = X?.ready && !X.has(p.act, c) ? r : [c, r]; } this.api.say(p, t, 1.9); }
   updateUnit(u, dt) {
     const v = u.v, P = this.api.player, V = P.vehicle, pv = V ? hyp(V.vx, V.vz) : 0, d = hyp(v.x - P.x, v.z - P.z); u.d = d; u.crew = u.crew.filter((p) => !p.gone);
-    if (v === V || !this.tr.list.includes(v)) { this.units.splice(this.units.indexOf(u), 1); v.unit = false; for (const p of u.crew) { p.u = null; this.walkers.add(p); } return; }
+    if (v === V || v.wreck || !this.tr.list.includes(v)) { this.units.splice(this.units.indexOf(u), 1); v.unit = false; for (const p of u.crew) { p.u = null; this.walkers.add(p); } return; }
     if (u.mode === 'chase') {
-      this.driveUnit(u, dt); const stop = !V ? u.see && d < 19 && Math.abs(v.speed) < 3 : u.see && pv < 2 && d < 11 && Math.abs(v.speed) < 2; u.wait = stop ? u.wait + dt : 0; if (u.wait > (V ? 0.6 : 0.12) && !P.down) this.deploy(u);
+      this.driveUnit(u, dt); if (this.lethal && u.see && d < 34 && !P.down) { u.fireT = (u.fireT ?? rnd(0.8, 2)) - dt; if (u.fireT <= 0) { u.fireT = rnd(0.7, 1.7); this.api.fire({ x: v.x, y: v.y, z: v.z, h: Math.atan2(-(P.x - v.x), -(P.z - v.z)) }, { acc: 0.34, dmg: 5, y: 1.15, ahead: 1.3, skip: v }); } } const stop = !V ? u.see && d < 19 && Math.abs(v.speed) < 3 : u.see && pv < 2 && d < 11 && Math.abs(v.speed) < 2; u.wait = stop ? u.wait + dt : 0; if (u.wait > (V ? 0.6 : 0.12) && !P.down) this.deploy(u);
       if ((u.far > 6 && this.hidden(v.x, v.z, d)) || (u.nstuck > 3 && this.hidden(v.x, v.z, d))) this.remove(u);
     } else if (u.mode === 'park') {
       u.t += dt; v.brake = true; v.place(dt); const away = u.crew.every((p) => hyp(p.x - P.x, p.z - P.z) > 14); u.wait = (V ? pv > 5 && away : d > 48) || !this.stars ? u.wait + dt : 0;
@@ -117,6 +130,11 @@ export class Police {
       N.go(p, v.x, v.z, 5.4, dt); p.an.play('run', 0.2); return;
     }
     if (this.busy || P.down) { p.h2 = Math.atan2(-(P.x - p.x), -(P.z - p.z)); p.an.play('halt', 0.2); return; }
+    // silahlı çatışma: 4 yıldızdan sonra ya da oyuncu ateş ettiyse polis de silah çeker
+    p.gun = this.lethal && !P.sky; if (p.gun && p.see && d < 40 && this.seen) {
+      p.h2 = Math.atan2(-(P.x - p.x), -(P.z - p.z)); p.fireT = (p.fireT ?? rnd(0.6, 1.4)) - dt; if (d > 24 && p.fireT > 0.5) { N.go(p, P.x, P.z, 4.6, dt); p.an.play('run', 0.15); return; }
+      p.an.play('aim', 0.18); if (p.fireT <= 0) { p.fireT = rnd(0.55, 1.35) - this.stars * 0.06; this.api.fire(p, { acc: 0.4 + this.stars * 0.05, dmg: 5 + this.stars * 0.7 }); } return;
+    }
     const t = this.seen ? P : this.last; let tx = t.x, tz = t.z, stop = 0.95;
     if (V && this.seen) { stop = V.T.W / 2 + 0.75; const [fx, fz] = V.fwd(), s = (p.x - V.x) * fz - (p.z - V.z) * fx > 0 ? 1 : -1; tx = V.x + fz * stop * s; tz = V.z - fx * stop * s; stop = 0.5; }
     const l = hyp(tx - p.x, tz - p.z);
@@ -146,14 +164,12 @@ export class Police {
     return false;
   }
   passed(u) { const P = this.api.player, a = u.at; return !!a && (P.x - a.x) * a.dx + (P.z - a.z) * a.dz > 14 && hyp(P.x - a.x, P.z - a.z) > 14; }
-  checkSpikes() { const S = this.spikes, V = this.api.player.vehicle; if (!S.on || !V || V.flat) return; const dx = V.x - S.x, dz = V.z - S.z, al = dx * S.ux + dz * S.uz, sd = -dx * S.uz + dz * S.ux; if (Math.abs(al) < V.T.wb / 2 + 0.4 && Math.abs(sd) < S.w / 2 && Math.abs(V.speed) > 1.5) { V.flat = 1; this.api.popped(V); } }
+  checkSpikes() { const S = this.spikes, V = this.api.player.vehicle; if (!S.on || !V || V.flat || V.lastik || V.type === 'heli') return; const dx = V.x - S.x, dz = V.z - S.z, al = dx * S.ux + dz * S.uz, sd = -dx * S.uz + dz * S.ux; if (Math.abs(al) < V.T.wb / 2 + 0.4 && Math.abs(sd) < S.w / 2 && Math.abs(V.speed) > 1.5) { V.flat = 1; this.api.popped(V); } }
   // ---------- helikopter ----------
+  // vurulan helikopter: canı bitince düşüp patlar, bir süre yenisi gelmez
+  hitHeli(d) { const H = this.heli; if (!H?.on) return false; H.hp = (H.hp ?? 260) - d; if (H.hp > 0) return false; H.hp = 260; const x = H.x, y = H.y, z = H.z; H.on = H.see = false; H.rest = 45; H.g.visible = H.cone.visible = H.spot.visible = false; this.tr.G.guns.explode(x, y, z, 7, false); return true; }
   makeHeli() {
-    const g = new THREE.Group(), navy = new THREE.MeshStandardMaterial({ color: '#1a3f94', roughness: 0.4, metalness: 0.3 }), wh = new THREE.MeshStandardMaterial({ color: '#eef1f4', roughness: 0.4 }), dk = new THREE.MeshStandardMaterial({ color: '#101317', roughness: 0.25, metalness: 0.4 }), add = (geo, m, x, y, z, rx = 0) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.rotation.x = rx; g.add(q); return q; };
-    add(new THREE.SphereGeometry(1.35, 16, 12).scale(0.85, 0.9, 1.55), wh, 0, 0, 0); add(new THREE.SphereGeometry(1.2, 14, 10).scale(0.8, 0.75, 1.0), dk, 0, 0.12, -1.05); add(new THREE.CylinderGeometry(0.22, 0.42, 4.6, 10), navy, 0, 0.35, 3.7, Math.PI / 2 - 0.05); add(new THREE.BoxGeometry(0.12, 1.5, 0.9), navy, 0, 1.0, 5.9); add(new THREE.BoxGeometry(1.9, 0.08, 0.5), navy, 0, 0.45, 5.4); add(new THREE.CylinderGeometry(0.14, 0.2, 0.7, 8), dk, 0, 1.4, 0.1); add(new THREE.BoxGeometry(2.34, 0.35, 2.2), navy, 0, -0.15, 0.4);
-    for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(0.06, 0.06, 3.2, 6), dk, s * 0.95, -1.55, 0, Math.PI / 2); for (const z of [-0.8, 0.8]) add(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 5), dk, s * 0.85, -1.2, z); }
-    const rot = new THREE.Group(); for (let i = 0; i < 2; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.05, 0.3), dk); b.rotation.y = i * Math.PI / 2; rot.add(b); } const disc = new THREE.Mesh(new THREE.CircleGeometry(5.3, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#30343a', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })); rot.add(disc); rot.position.y = 1.78; g.add(rot);
-    const red = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff3030' })); red.position.set(0, -1.05, 0.6); g.add(red);
+    const { g, rot, red } = heliMesh('#eef1f4', '#1a3f94');
     // projektör: gerçek ışık eklenmez (gölgelendiriciler yeniden derlenmesin), saydam koni + yerde halka
     const lm = { color: '#fff6d8', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }, coneG = new THREE.CylinderGeometry(0.1, 0.92, 1, 28, 6, true).translate(0, -0.5, 0), cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ ...lm, opacity: 0.16, vertexColors: true, side: THREE.DoubleSide })), spot = new THREE.Mesh(new THREE.PlaneGeometry(3, 3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ ...lm, map: glowTex, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -4 })); { const y = coneG.attributes.position, c = new Float32Array(y.count * 3); for (let i = 0; i < y.count; i++) c.fill((1 + y.getY(i)) ** 1.6, i * 3, i * 3 + 3); coneG.setAttribute('color', new THREE.BufferAttribute(c, 3)); } cone.frustumCulled = false; g.visible = cone.visible = spot.visible = false; this.scene.add(g, cone, spot); return { g, rot, red, cone, spot, on: false, see: false, x: 0, y: 0, z: 0, vx: 0, vz: 0, h: 0, t: 0, rest: 0 };
   }
@@ -163,6 +179,7 @@ export class Police {
     // 55 sn sonra yakıt için ayrılır: kaçmak için fırsat
     H.t += dt; const go = !want || H.t > 55, c = this.seen ? P : this.last, oa = this.T * 0.22, d = hyp(H.x - P.x, H.z - P.z), gx = go ? H.x + (H.x - P.x) / (d || 1) * 100 : c.x + Math.cos(oa) * 24, gz = go ? H.z + (H.z - P.z) / (d || 1) * 100 : c.z + Math.sin(oa) * 24, l = hyp(gx - H.x, gz - H.z) || 1, sp = Math.min(34, l * 0.7), k = Math.min(1, dt * 1.1);
     H.vx += ((gx - H.x) / l * sp - H.vx) * k; H.vz += ((gz - H.z) / l * sp - H.vz) * k; H.x += H.vx * dt; H.z += H.vz * dt; H.y += (this.w.ground(P.x, P.z) + 46 + (go ? 25 : 0) - H.y) * Math.min(1, dt * 0.5); const v = hyp(H.vx, H.vz); if (v > 2) H.h += angDiff(H.h, Math.atan2(-H.vx, -H.vz)) * Math.min(1, dt * 1.6);
+    if (this.stars >= 5 && H.see && this.seen && !P.down) { H.fireT = (H.fireT ?? 3) - dt; if (H.fireT <= 0) { H.fireT = rnd(0.5, 1.3); this.api.fire({ x: H.x, y: H.y - 2, z: H.z, h: Math.atan2(-(P.x - H.x), -(P.z - H.z)) }, { acc: 0.75, dmg: 6, y: 0, ahead: 1.5, sound: 'tufek' }); } }
     H.see = !go && d < 75; H.g.position.set(H.x, H.y, H.z); H.g.rotation.set(-v * 0.008, H.h, 0, 'YXZ'); H.rot.rotation.y += dt * 24; H.red.visible = this.T % 1 < 0.5;
     const lit = this.night > 0.25 && !go && d < 130; H.cone.visible = H.spot.visible = lit; if (lit) { const lx = (H.lx ??= c.x) + (c.x - H.lx) * Math.min(1, dt * 3), lz = (H.lz ??= c.z) + (c.z - H.lz) * Math.min(1, dt * 3); H.lx = lx; H.lz = lz; const y = this.w.ground(lx, lz), D = new THREE.Vector3(lx - H.x, y - H.y + 1, lz - H.z), L = D.length(); H.cone.position.set(H.x, H.y - 1, H.z); H.cone.scale.set(5.5, L, 5.5); H.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), D.normalize()); H.spot.position.set(lx, y + 0.12, lz); H.spot.scale.setScalar(5.5); }
     if (go && d > 330) { H.on = false; H.rest = 38; H.g.visible = H.cone.visible = H.spot.visible = false; H.lx = H.lz = undefined; }
@@ -170,7 +187,7 @@ export class Police {
   // ---------- kare ----------
   update(dt, night) {
     this.T += dt; this.night = night; const P = this.api.player; if (this.units.length || this.tr.sirens.length) policeFlash(this.T, night);
-    const own = P.vehicle?.type === 'police' && P.vehicle.siren ? P.vehicle : null; this.tr.sirens = this.units.filter((u) => u.v.siren && u.mode !== 'block' && u.mode !== 'park').map((u) => u.v); if (own) this.tr.sirens.push(own);
+    if (P.vehicle?.type === 'ambulans' && P.vehicle.siren) policeFlash(this.T, night); const own = P.vehicle?.lamps && P.vehicle.siren ? P.vehicle : null; this.tr.sirens = this.units.filter((u) => u.v.siren && u.mode !== 'block' && u.mode !== 'park').map((u) => u.v); if (own) this.tr.sirens.push(own);
     for (const p of this.walkers) if (p.gone || p.mode !== 'duty') this.walkers.delete(p);
     if (!this.stars) { this.heat = Math.max(0, this.heat - dt * 0.012); for (const u of [...this.units]) this.updateUnit(u, dt); this.updateHeli(dt); this.checkSpikes(); return; }
     this.seeT -= dt; if (this.seeT <= 0) { this.seeT = 0.25; this.look(); }
@@ -182,7 +199,7 @@ export class Police {
   }
   // kişilerin güncellemesinden sonra çağrılır: polis elini uzatacak kadar yakınsa yakalanma dolar
   after(dt) {
-    if (!this.stars || this.busy) return; const V = this.api.player.vehicle, need = V ? 1.5 : 0.75; if (this.hold) this.grab += dt; else this.grab = Math.max(0, this.grab - dt * 1.5); if (this.grab < need) return;
+    if (!this.stars || this.busy) return; const V = this.api.player.vehicle, need = V ? 1.5 : 0.75; if (this.hold && !(this.lethal && this.api.hot())) this.grab += dt; else this.grab = Math.max(0, this.grab - dt * 1.5); if (this.grab < need) return;
     this.busy = true; this.grab = 0; this.shoutNow(this.hold, 'bust'); this.api.bust(this.hold);
   }
   shoutNow(p, k) { if (p) { p.say = 0; this.shout(p, k); } }

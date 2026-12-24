@@ -2,10 +2,11 @@
 // Dinleyici kameradır; uzak sesler kısılır, boğuklaşır ve sağa/sola kayar. Kayıtlı ses dosyası yoktur.
 import { synthLib } from './synth.js';
 import { voiceLib } from './voice.js';
+import { musicLib } from './music.js';
 import { Voices, mouthAt } from './voices.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), pick = (a) => a[Math.floor(Math.random() * a.length)], rnd = (a, b) => a + Math.random() * (b - a);
-const BUS = { eng: 0.62, sfx: 0.85, amb: 0.6, voice: 1.0, ui: 0.5 };
+const BUS = { eng: 0.62, sfx: 0.85, amb: 0.6, voice: 1.0, ui: 0.5, radio: 0.7 };
 
 // sürekli çalan ses: yalnız duyulacağı zaman kaynağı açar, susunca kapatır
 class Loop {
@@ -37,8 +38,8 @@ export class Sound {
   }
   // ---------- üretim ----------
   spawnWorker() {
-    const src = `const S=(${synthLib})(),V=(${voiceLib})(S);let Q=[];const go=()=>{const j=Q.shift();if(!j)return postMessage({t:'done'});const a=j[2]();postMessage({t:'b',k:j[0],i:j[1],a},[a.buffer]);setTimeout(go,0)};
-onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessage({t:'v',id:m.id,a},[a.buffer])}else{for(const k in S.BANK)S.BANK[k].forEach((f,i)=>Q.push([k,i,f]));Q.splice(14,0,['ir_hall',0,()=>S.impulse(2.1,701,2600)],['ir_street',0,()=>S.impulse(0.55,702,4200)],['murmur',0,()=>V.murmur(m.lines,0,m.n)],['murmur2',0,()=>V.murmur(m.lines,1,m.n)]);go()}}`;
+    const src = `const S=(${synthLib})(),V=(${voiceLib})(S);let M,Q=[];const go=()=>{const j=Q.shift();if(!j)return postMessage({t:'done'});const a=j[2]();postMessage({t:'b',k:j[0],i:j[1],a},[a.buffer]);setTimeout(go,0)};
+onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessage({t:'v',id:m.id,a},[a.buffer])}else if(m.t==='song'){M??=(${musicLib})(S);const a=M.song(m.k,m.n);postMessage({t:'v',id:m.id,a},[a.buffer])}else{for(const k in S.BANK)S.BANK[k].forEach((f,i)=>Q.push([k,i,f]));Q.splice(14,0,['ir_hall',0,()=>S.impulse(2.1,701,2600)],['ir_street',0,()=>S.impulse(0.55,702,4200)],['murmur',0,()=>V.murmur(m.lines,0,m.n)],['murmur2',0,()=>V.murmur(m.lines,1,m.n)]);go()}}`;
     try {
       const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = new Worker(url); this.w = w;
       w.onmessage = (e) => { const m = e.data; if (m.t === 'b') this.put(m.k, m.i, m.a); else if (m.t === 'v') { const f = this.wait.get(m.id); this.wait.delete(m.id); f?.(m.a); } else { this.ready = true; URL.revokeObjectURL(url); } };
@@ -50,6 +51,8 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
     if (this.jobs) return; this.w?.terminate?.(); this.w = null; const S = this.S = synthLib(), V = this.V = voiceLib(S); this.jobs = []; for (const k in S.BANK) S.BANK[k].forEach((f, i) => { if (!this.has(k, i)) this.jobs.push([k, i, f]); });
     this.jobs.splice(14, 0, ['ir_hall', 0, () => S.impulse(2.1, 701, 2600)], ['murmur', 0, () => V.murmur(this.lines, 0, 5)], ['ir_street', 0, () => S.impulse(0.55, 702, 4200)]); for (const [id, f] of this.wait) { this.wait.delete(id); f(null); }
   }
+  // radyo şarkısı: Worker'da üretilir, çalmaya hazır tampon döner (Worker yoksa radyo sessiz kalır)
+  song(k, n) { if (!this.w || !this.ctx) return Promise.resolve(null); return new Promise((ok) => { const id = ++this.id; this.wait.set(id, (a) => ok(a && this.ctx ? this.toBuf(a, 'muzik') : null)); this.w.postMessage({ t: 'song', id, k, n }); }); }
   has(k, i) { return !!(this.raw[k]?.[i] || this.buf[k]?.[i]); }
   // yükleme ekranında ve oyunda çağrılır; Worker çalışıyorsa hiçbir şey yapmaz
   pump(ms = 6) { if (!this.jobs) return; const t = performance.now(); while (this.jobs.length && performance.now() - t < ms) { const [k, i, f] = this.jobs.shift(); this.put(k, i, f()); } if (!this.jobs.length) this.ready = true; }
@@ -57,7 +60,7 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
   toBuf(a, k) {
     // yankı tamponu bağlamla aynı örnekleme hızında olmak zorunda (diğer sesleri tarayıcı kendi çevirir)
     if (k.startsWith('ir_')) { const r = 32000 / this.ctx.sampleRate, n = Math.floor(a.length / r) - 1, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), o = b.getChannelData(0); for (let i = 0; i < n; i++) { const p = i * r, j = Math.floor(p); o[i] = a[j] + (a[j + 1] - a[j]) * (p - j); } return b; }
-    const sr = k === 'city' || k === 'night' ? 11025 : k === 'say' || k.startsWith('murmur') ? 16000 : 32000, b = this.ctx.createBuffer(1, a.length, sr); b.copyToChannel ? b.copyToChannel(a, 0) : b.getChannelData(0).set(a); return b;
+    const sr = k === 'city' || k === 'night' || k === 'yagmur' ? 11025 : k === 'say' || k === 'gok' || k.startsWith('murmur') ? 16000 : k === 'muzik' ? 22050 : 32000, b = this.ctx.createBuffer(1, a.length, sr); b.copyToChannel ? b.copyToChannel(a, 0) : b.getChannelData(0).set(a); return b;
   }
   get(k) { const v = this.buf[k]; if (!v) return null; const l = v.filter(Boolean); return l.length ? pick(l) : null; }
   // ---------- açma / kapama ----------
@@ -70,17 +73,24 @@ onmessage=(e)=>{const m=e.data;if(m.t==='say'){const a=V.say(m.x,m.o);postMessag
       this.bus = {}; for (const k in BUS) { const g = this.bus[k] = c.createGain(); g.gain.value = BUS[k]; g.connect(this.master); }
       this.hallIn = c.createGain(); this.hallIn.gain.value = 0; this.bus.sfx.connect(this.hallIn); this.bus.voice.connect(this.hallIn); this.strIn = c.createGain(); this.strIn.gain.value = 0.32; this.bus.sfx.connect(this.strIn); this.bus.voice.connect(this.strIn);
       const raw = this.raw; this.raw = {}; for (const k in raw) this.buf[k] = raw[k].map((a) => a && this.toBuf(a, k)); this.reverb(); this.recLoops();
-      const L = (n, b) => new Loop(this, n, b); this.lp = { cityL: L('city', 'amb'), cityR: L('city', 'amb'), nightL: L('night', 'amb'), nightR: L('night', 'amb'), mur: L('murmur', 'amb'), mur2: L('murmur2', 'amb'), wind: L('wind', 'amb'), cricket: L('cricket', 'amb'), roll: L('roll', 'eng'), skid: L('skid', 'sfx'), ray: L('ray', 'sfx'), whine: L('whine', 'sfx'), squeal: L('squeal', 'sfx') };
+      const L = (n, b) => new Loop(this, n, b); this.lp = { cityL: L('city', 'amb'), cityR: L('city', 'amb'), nightL: L('night', 'amb'), nightR: L('night', 'amb'), mur: L('murmur', 'amb'), mur2: L('murmur2', 'amb'), wind: L('wind', 'amb'), cricket: L('cricket', 'amb'), roll: L('roll', 'eng'), skid: L('skid', 'sfx'), ray: L('ray', 'sfx'), whine: L('whine', 'sfx'), squeal: L('squeal', 'sfx'), rain: L('yagmur', 'amb'), rotor: L('heli', 'eng') };
     } catch (e) { this.err = String(e); this.ctx = null; }
   }
   reverb() {
     const c = this.ctx, mk = (k, from, gain) => { const b = this.buf[k]?.[0]; if (!b || this['cv_' + k]) return; const v = c.createConvolver(); v.normalize = true; v.buffer = b; const g = c.createGain(); g.gain.value = gain; from.connect(v); v.connect(g); g.connect(this.master); this['cv_' + k] = v; };
     if (!this.low) mk('ir_street', this.strIn, 0.45); if (this.under || !this.low) mk('ir_hall', this.hallIn, 0.9);
   }
+  // menüde sesler kısılır; ağır çekimde boğuklaşır
+  duck(on) { if (this.ctx && !this.muted) this.comp && this.out.gain.setTargetAtTime((on ? 0.25 : 1) * 0.8 * (this.volume ?? 1), this.ctx.currentTime, 0.12); }
+  setVolume(v) { this.volume = v; this.duck(false); }
+  slow(k) { if (k === this.slowK || !this.ctx) return; this.slowK = k; const f = this.slowF ??= (() => { const b = this.ctx.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = 20000; b.Q.value = 0.3; this.out.disconnect(); this.out.connect(b); b.connect(this.ctx.destination); return b; })(); f.frequency.setTargetAtTime(k < 0.9 ? 900 : 20000, this.ctx.currentTime, 0.08); }
   setMuted(m) { this.muted = m; const c = this.ctx; if (!m && this.want) setTimeout(() => this.loadVoices(), 200); if (!c) { if (!m) this.unlock(); return; } if (m) { this.master.gain.setTargetAtTime(0, c.currentTime, 0.04); setTimeout(() => { if (this.muted) c.suspend?.()?.catch?.(() => {}); }, 260); } else { c.resume?.()?.catch?.(() => {}); this.master.gain.setTargetAtTime(1, c.currentTime + 0.02, 0.08); } }
   hidden(h) { const c = this.ctx; if (!c || this.muted) return; (h ? c.suspend?.() : c.resume?.())?.catch?.(() => {}); }
   get on() { return !!this.ctx && !this.muted && this.ctx.state === 'running'; }
   panner(p) { const c = this.ctx; if (!c.createStereoPanner) return c.createGain(); const n = c.createStereoPanner(); n.pan.value = clamp(p, -1, 1); return n; }
+  // yağmur (0..1) ve oyuncunun helikopteri; her karede çağrılır
+  rain(k, inside) { this.lp?.rain.set(k * (inside ? 0.45 : 0.8), 1, inside ? 1600 : 9000); }
+  rotor(k, up = 0) { this.lp?.rotor.set(k * 0.75, 0.35 + k * 0.62 + up * 0.04, 6000); }
   // ---------- konum ----------
   listen(x, z, fx, fz, dt) { if (!Number.isFinite(x + z + fx + fz)) return; const L = this.L; if (dt > 0) { const k = Math.min(1, dt * 6), vx = (x - L.x) / dt, vz = (z - L.z) / dt; if (Math.hypot(vx, vz) < 90) { L.vx += (vx - L.vx) * k; L.vz += (vz - L.vz) * k; } } L.x = x; L.z = z; const l = Math.hypot(fx, fz) || 1; L.rx = -fz / l; L.rz = fx / l; }
   spat(x, z, ref = 7) { const L = this.L, dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz) || 0.01; return { d, g: ref / (ref + Math.max(0, d - ref) * 1.25) * clamp((130 - d) / 40, 0, 1), pan: (dx * L.rx + dz * L.rz) / d * 0.85 * Math.min(1, d / 5), lp: clamp(15000 * Math.exp(-d / 42), 700, 15000) }; }

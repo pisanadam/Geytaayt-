@@ -111,7 +111,7 @@ export class Pedestrians {
     pd.mode = 'free'; pd.lead = null; pd.dx = Math.cos(a); pd.dz = Math.sin(a); pd.flee = secs; pd.speed = pd.look.old ? 2.4 : rnd(3.8, 5.2); pd.an.play(scared && Math.random() < 0.6 ? 'scared' : 'run', 0.15);
   }
   // yere düş (araba çarptı ya da yumrukla devrildi)
-  knock(pd, secs, vx, vz, vy, why = 'hit') { pd.kw = why; if (pd.spot) this.leaveSpot(pd); pd.k0 = pd.knock = secs; pd.kx = vx; pd.kz = vz; pd.vy = vy; pd.mode = pd.mode === 'duty' || pd.mode === 'fight' || pd.mode === 'home' ? pd.mode : 'idle'; }
+  knock(pd, secs, vx, vz, vy, why = 'hit') { pd.kw = why; if (pd.spot) this.leaveSpot(pd); pd.k0 = pd.knock = secs; pd.kx = vx; pd.kz = vz; pd.vy = vy; pd.mode = pd.mode === 'duty' || pd.mode === 'fight' || pd.mode === 'home' || pd.mode === 'ctl' ? pd.mode : 'idle'; }
   // ---------- öfke ----------
   swear(pd, why, dur = 2.1, vol = 1) {
     const S = this.api.swear() ? SW : SOFT; if (pd.look.kid) return this.speak(pd, this.choose(pd, KIDS), dur, vol, 1); if (pd.cop) return this.speak(pd, this.choose(pd, /punch|fight|hit/.test(why) ? SAY.hit : COPL), dur, vol, 1);
@@ -124,7 +124,7 @@ export class Pedestrians {
   }
   // kızdır: söver; cesursa ve yeterince kızdıysa üstüne yürür, değilse kaçar
   anger(pd, why, lvl = 1, secs = 12) {
-    if (pd.knock > 0 || pd.mode === 'duty') return; if (pd.look.kid) { this.swear(pd, why); this.run(pd, this.api.player.x, this.api.player.z, 3, true); return; }
+    if (pd.knock > 0 || pd.mode === 'duty' || pd.mode === 'ctl') return; if (pd.look.kid) { this.swear(pd, why); this.run(pd, this.api.player.x, this.api.player.z, 3, true); return; }
     pd.mad = Math.min(5, pd.mad + lvl); pd.madT = 25; const P = this.api.player;
     if (pd.mode === 'fight') { if (pd.say <= 0.6) this.swear(pd, why); return; }
     if (pd.brave && !pd.cop && pd.mad >= 2) { this.swear(pd, why); this.fight(pd, secs); return; }
@@ -139,7 +139,7 @@ export class Pedestrians {
     S?.at('yumruk', pd.x, pd.z, { vol: 1, ref: 9 }); pd.hp--; pd.mad = Math.max(pd.mad, 2); pd.madT = 25; pd.cuss = 0;
     if (pd.hp <= 0) { pd.hp = pd.cop ? 4 : 2; pd.brave = false; this.knock(pd, pd.cop ? 5 : 7, fx * 2.6, fz * 2.6, 1.6, 'punch'); S?.voice(PAIN[0], pd, 1); if (pd.mode === 'fight') pd.mode = 'idle'; }
     else { if (!this.w.insideBuilding(pd.x + fx * 0.5, pd.z + fz * 0.5)) { pd.x += fx * 0.35; pd.z += fz * 0.35; } if (!pd.cop) this.anger(pd, 'punch', 2, 16); pd.stag = 0.45; pd.an.play('stagger', 0.06); }
-    let n = 0; for (const q of this.list) { const d = Math.hypot(q.x - pd.x, q.z - pd.z); if (q === pd || d > 11 || q.cop || q.knock > 0 || q.mode === 'free' || q.mode === 'fight' || q.mode === 'home') continue; if (Math.random() < 0.4) { this.run(q, pd.x, pd.z, rnd(2, 4), true); if (!n++) this.swear(q, 'flee', 1.8); } else { q.react = 3; q.h2 = faceTo(q.x, q.z, pd.x, pd.z); } }
+    let n = 0; for (const q of this.list) { const d = Math.hypot(q.x - pd.x, q.z - pd.z); if (q === pd || d > 11 || q.cop || q.knock > 0 || q.mode === 'free' || q.mode === 'fight' || q.mode === 'home' || q.mode === 'ctl') continue; if (Math.random() < 0.4) { this.run(q, pd.x, pd.z, rnd(2, 4), true); if (!n++) this.swear(q, 'flee', 1.8); } else { q.react = 3; q.h2 = faceTo(q.x, q.z, pd.x, pd.z); } }
     return pd.cop ? 'cop' : 'ped';
   }
   // hedefe yürü/koş; bina duvarında kenardan dolan
@@ -149,7 +149,7 @@ export class Pedestrians {
     return l;
   }
   // kovalayanlar/kavgacılar iç içe girmesin
-  apart(pd) { for (const q of this.list) { if (q === pd || (q.mode !== 'duty' && q.mode !== 'fight') || q.knock > 0) continue; const dx = pd.x - q.x, dz = pd.z - q.z, l = Math.hypot(dx, dz); if (l < 0.85 && l > 1e-3) { const m = (0.85 - l) * 0.5, nx = pd.x + dx / l * m, nz = pd.z + dz / l * m; if (!this.w.insideBuilding(nx, nz)) { pd.x = nx; pd.z = nz; } } } }
+  apart(pd) { for (const q of this.list) { if (q === pd || (q.mode !== 'duty' && q.mode !== 'fight' && !(q.mode === 'ctl' && !q.ride)) || q.knock > 0) continue; const dx = pd.x - q.x, dz = pd.z - q.z, l = Math.hypot(dx, dz); if (l < 0.85 && l > 1e-3) { const m = (0.85 - l) * 0.5, nx = pd.x + dx / l * m, nz = pd.z + dz / l * m; if (!this.w.insideBuilding(nx, nz)) { pd.x = nx; pd.z = nz; } } } }
   updateFight(pd, dt, d) {
     const P = this.api.player, V = P.vehicle; pd.ft -= dt; pd.v = 0;
     if (pd.stag > 0) { pd.stag -= dt; return; }
@@ -169,17 +169,17 @@ export class Pedestrians {
   }
   // çarpılan arabanın sürücüsü iner
   driverOut(v) {
-    const [fx, fz] = v.fwd(), o = v.T.W / 2 + 0.75, x = v.x + fz * o, z = v.z - fx * o; if (v.out || v.type === 'bus' || !this.free(x, z, 0.1) && this.w.insideBuilding(x, z)) return null;
+    const [fx, fz] = v.fwd(), o = v.T.W / 2 + 0.75, x = v.x + fz * o, z = v.z - fx * o; if (v.out || v.type === 'bus' || v.T.two || v.wreck || !this.free(x, z, 0.1) && this.w.insideBuilding(x, z)) return null;
     const pd = this.person(v.type === 'police' ? 'cop' : Math.random() < 0.78 ? 'man' : 'woman', x, z, v.heading, 'angry'); pd.home = v; v.out = pd; pd.mad = 2; pd.brave = true; this.fight(pd, 8); this.swear(pd, 'crash', 2.6); this.api.sound()?.at('door_o', v.x, v.z, { vol: 0.6 }); return pd;
   }
   leaveSpot(pd) { const s = pd.spot; if (!s) return; s.m = s.m.filter((q) => q !== pd); pd.spot = null; pd.look.a[2] &= ~F.glass; }
   scare(x, z, R, scream = true) {
-    let n = 0; for (const pd of this.list) { const d = Math.hypot(pd.x - x, pd.z - z); if (d > R || pd.knock > 0 || pd.mode === 'free' || pd.cop || pd.mode === 'fight' || pd.mode === 'home') continue; if (Math.random() < 0.18 && d > 4) { pd.cower = rnd(1.5, 3); pd.an.play('cower', 0.15); } else this.run(pd, x, z, rnd(2, 4.5), true); if (scream && n < 2 && Math.random() < 0.6) { this.speak(pd, this.choose(pd, L.scare, KIDS), 1.4, 1); n++; } }
+    let n = 0; for (const pd of this.list) { const d = Math.hypot(pd.x - x, pd.z - z); if (d > R || pd.knock > 0 || pd.mode === 'free' || pd.cop || pd.mode === 'ctl' || pd.mode === 'fight' || pd.mode === 'home') continue; if (Math.random() < 0.18 && d > 4) { pd.cower = rnd(1.5, 3); pd.an.play('cower', 0.15); } else this.run(pd, x, z, rnd(2, 4.5), true); if (scream && n < 2 && Math.random() < 0.6) { this.speak(pd, this.choose(pd, L.scare, KIDS), 1.4, 1); n++; } }
     for (const a of this.animals) if (Math.hypot(a.x - x, a.z - z) < R + 8) this.bolt(a, x, z);
   }
   honk(x, z, fx, fz) {
     let said = 0; for (const pd of this.list) {
-      const dx = pd.x - x, dz = pd.z - z, d = Math.hypot(dx, dz); if (d > 20 || pd.knock > 0 || pd.mode === 'free' || pd.mode === 'duty' || pd.mode === 'fight' || pd.mode === 'home') continue; const ah = dx * fx + dz * fz, sd = -dx * fz + dz * fx;
+      const dx = pd.x - x, dz = pd.z - z, d = Math.hypot(dx, dz); if (d > 20 || pd.knock > 0 || pd.mode === 'free' || pd.mode === 'duty' || pd.mode === 'ctl' || pd.mode === 'fight' || pd.mode === 'home') continue; const ah = dx * fx + dz * fz, sd = -dx * fz + dz * fx;
       if (ah > 0 && ah < 16 && Math.abs(sd) < 2.6) { pd.mode === 'spot' ? this.run(pd, x, z, 1.5) : this.run(pd, pd.x - (sd < 0 ? fz : -fz), pd.z - (sd < 0 ? -fx : fx), 0.9); pd.flee = 0.9; }
       else if (d < 13 && Math.random() < 0.45) { pd.react = 2; pd.h2 = faceTo(pd.x, pd.z, x, z); if (pd.mode !== 'spot' || !/sit|tea/.test(pd.an.name)) pd.an.play(Math.random() < 0.7 ? 'angry' : 'idle', 0.2); }
       else continue; if (said) continue; pd.honks = (pd.honks || 0) + 1; if (pd.honks > 2 && pd.mode !== 'free') { said = 1; pd.honks = 0; this.anger(pd, 'honk', 2, 8); } else if (Math.random() < 0.75) { said = 1; this.swear(pd, 'honk', 1.9, 0.9); }
@@ -281,7 +281,7 @@ export class Pedestrians {
   }
   // yanında kim var: birlikte yürüdüğü ya da aynı sohbetteki en yakın yetişkin
   partner(p) { let b = null, bd = 2.6; for (const q of p.spot ? p.spot.m : this.list) { if (q === p || q.look.kid || q.cop || q.call || q.vendor || q.knock > 0 || q.mad || /all|text|shout/.test(q.an.name) || (!p.spot && q.lead !== p && p.lead !== q)) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; b = q; } } return b; }
-  nearest(px, pz, R = 2.6) { let b = null, bd = R; for (const p of this.list) { if (p.knock > 0 || p.mode === 'free' || p.mode === 'duty' || p.mode === 'fight' || p.mode === 'home') continue; const d = Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; b = p; } } return b; }
+  nearest(px, pz, R = 2.6) { let b = null, bd = R; for (const p of this.list) { if (p.knock > 0 || p.mode === 'free' || p.mode === 'duty' || p.mode === 'ctl' || p.mode === 'fight' || p.mode === 'home') continue; const d = Math.hypot(p.x - px, p.z - pz); if (d < bd) { bd = d; b = p; } } return b; }
   // oyuncu konuşmak istedi
   talk(pd) {
     const P = this.api.player, info = this.api.info(); pd.react = 5; pd.h2 = faceTo(pd.x, pd.z, P.x, P.z); pd.hold = Math.max(pd.hold || 0, 5); pd.say = 0; const n = pd.talkN = (pd.talkN || 0) + 1; let t;
@@ -335,11 +335,12 @@ export class Pedestrians {
       const every = d < 25 ? 1 : d < 70 ? 4 : 10, tick = (this.frame + pd.n) % every === 0;
       if (pd.knock > 0) { // araba çarptı
         if (pd.spot) this.leaveSpot(pd); pd.lead = null; pd.knock -= dt; pd.vy -= 9.81 * dt; const g = w.ground(pd.x, pd.z, pd.y + 1); pd.y = Math.max(g, pd.y + pd.vy * dt); const nx = pd.x + pd.kx * dt, nz = pd.z + pd.kz * dt; if (w.insideBuilding(nx, nz)) pd.kx = pd.kz = 0; else { pd.x = nx; pd.z = nz; } const f = Math.pow(0.1, dt); pd.kx *= f; pd.kz *= f;
-        pd.tilt = -Math.PI / 2 * Math.min(1, ((pd.k0 || 3.5) - pd.knock) * 3, Math.max(0, pd.knock) * 2.2); pd.an.play('yerde', 0.22); pd.an.step(dt, 0); if (pd.knock <= 0) { pd.tilt = 0; if (pd.mode !== 'duty') { pd.mode = 'idle'; pd.hold = 2.4; pd.h2 = faceTo(pd.x, pd.z, px, pz); pd.an.play('angry', 0.3); if (d < 40) this.anger(pd, pd.kw || 'hit', pd.brave ? 2 : 1, 12); } }
+        pd.tilt = -Math.PI / 2 * Math.min(1, ((pd.k0 || 3.5) - pd.knock) * 3, Math.max(0, pd.knock) * 2.2); pd.an.play('yerde', 0.22); pd.an.step(dt, 0); if (pd.knock <= 0 && pd.out) { pd.out = false; pd.tilt = 0; if (pd.foe) { this.drop(pd); continue; } if (pd.mode !== 'duty') { pd.mode = 'idle'; pd.an.play('scared', 0.3); this.run(pd, px, pz, 8, true); } } else if (pd.knock <= 0) { pd.tilt = 0; if (pd.mode !== 'duty' && pd.mode !== 'ctl') { pd.mode = 'idle'; pd.hold = 2.4; pd.h2 = faceTo(pd.x, pd.z, px, pz); pd.an.play('angry', 0.3); if (d < 40) this.anger(pd, pd.kw || 'hit', pd.brave ? 2 : 1, 12); } }
         pd.rowA = pd.an.rowA; pd.rowB = pd.an.rowB; pd.w = pd.an.w; continue;
       }
       let rate = 0; pd.v = pd.spot && pd.spot.ball ? pd.v : 0;
       if (pd.mode === 'duty') { this.api.duty(pd, dt, d); if (pd.gone) continue; this.apart(pd); }
+      else if (pd.mode === 'ctl') { pd.ctl(pd, dt, d); if (pd.gone) continue; if (!pd.ride) this.apart(pd); }
       else if (pd.mode === 'fight') { this.updateFight(pd, dt, d); this.apart(pd); }
       else if (pd.mode === 'home') { this.updateHome(pd, dt); if (pd.gone) continue; }
       else if (pd.cower > 0) { pd.cower -= dt; if (pd.cower <= 0) { if (pd.spot) pd.an.play(pd.base.clip); else if (pd.mode === 'walk') pd.an.play('walk'); } }
@@ -361,10 +362,10 @@ export class Pedestrians {
       if (pd.react > 0) { pd.react -= dt; if (pd.react <= 0) { pd.react = 0; if (pd.spot) { pd.h2 = pd.base.h; pd.an.play(pd.base.clip, 0.4); } } else if (pd.an.name === 'wave' && pd.an.t > 0.92) pd.an.play('talk', 0.25); }
       if (pd.hold > 0) { pd.hold -= dt; if (pd.hold <= 0 && pd.mode === 'idle') this.toWalk(pd); }
       // oyuncu üstüne yürürse
-      if (!P.vehicle && !P.under && !P.down && d < 0.62 && pd.mode !== 'free') { const l = d || 0.01, ov = 0.62 - d; P.x += (px - pd.x) / l * ov * 0.7; P.z += (pz - pd.z) / l * ov * 0.7; if (P.speed > 4 && !(pd.bump > 0) && pd.mode !== 'duty' && pd.mode !== 'fight') { pd.bump = 2.5; S?.at('bump', pd.x, pd.z, { vol: 0.5 }); if (pd.look.kid) this.speak(pd, this.choose(pd, KIDS), 1.8, 1); else this.anger(pd, 'bump', 1, 10); } }
+      if (!P.vehicle && !P.under && !P.down && d < 0.62 && pd.mode !== 'free' && !pd.ride && Math.abs(P.y - pd.y) < 2) { const l = d || 0.01, ov = 0.62 - d; P.x += (px - pd.x) / l * ov * 0.7; P.z += (pz - pd.z) / l * ov * 0.7; if (P.speed > 4 && !(pd.bump > 0) && pd.mode !== 'duty' && pd.mode !== 'ctl' && pd.mode !== 'fight') { pd.bump = 2.5; S?.at('bump', pd.x, pd.z, { vol: 0.5 }); if (pd.look.kid) this.speak(pd, this.choose(pd, KIDS), 1.8, 1); else this.anger(pd, 'bump', 1, 10); } }
       if (pd.bump > 0) pd.bump -= dt;
       if (pd.h2 !== undefined) pd.h += angDiff(pd.h, pd.h2) * Math.min(1, dt * 7);
-      if (tick || pd.mode === 'free' || pd.v > 2) { const g = w.ground(pd.x, pd.z, pd.y + 1); pd.y = Math.abs(g - pd.y) > 1.5 ? g : pd.y + (g - pd.y) * Math.min(1, every * dt * 16); }
+      if (!pd.ride && (tick || pd.mode === 'free' || pd.v > 2)) { const g = w.ground(pd.x, pd.z, pd.y + 1); pd.y = Math.abs(g - pd.y) > 1.5 ? g : pd.y + (g - pd.y) * Math.min(1, every * dt * 16); }
       if (d < 130) {
         const L0 = pd.look, A = pd.an, run = A.name === 'run' || A.name === 'scared'; if (A.name === 'run' && A.cn !== (pd.v < 3.9 ? 'jog' : 'run')) A.swap(pd.v < 3.9 ? 'jog' : 'run');
         rate = TAU * pd.v / ((this.crowd.model.stride[L0.rig][A.cn] || 1.4) * L0.sy); const t0 = A.t; A.step(dt, rate); if (d < 34) this.senses(pd, dt, d, P); // adım boyu × adım sayısı = hız: ayak kaymaz

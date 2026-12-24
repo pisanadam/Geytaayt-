@@ -12,6 +12,11 @@ const TYPES = {
   bus: { L: 12, W: 2.5, wb: 6.2, wr: 0.5, body: [[-6, .45], [-6.02, 3.0], [-5.9, 3.12], [5.85, 3.12], [6.0, 2.95], [6.02, .45]], glass: [[-5.95, 1.35], [-5.95, 2.75], [5.97, 2.75], [5.97, 1.2]], mass: 11000, power: 4.5, top: 24 },
 };
 TYPES.taxi = { ...TYPES.sedan }; TYPES.police = { ...TYPES.sedan, power: 13, top: 52, mass: 1500 };
+TYPES.sport = { L: 4.4, W: 1.9, wb: 2.6, wr: 0.34, body: [[-2.2, .27], [-2.22, .62], [-2.12, .88], [-1.5, .95], [-.72, 1.19], [.22, 1.21], [1.08, .86], [2.08, .66], [2.22, .47], [2.2, .27]], glass: [[-1.42, .93], [-.7, 1.15], [.2, 1.17], [1.02, .87]], mass: 1350, power: 17, top: 68 };
+TYPES.pickup = { L: 5.2, W: 1.94, wb: 3.1, wr: 0.4, body: [[-2.6, .46], [-2.62, 1.05], [-2.55, 1.12], [-.72, 1.12], [-.56, 1.76], [.62, 1.78], [1.28, 1.16], [2.48, 1.04], [2.62, .76], [2.6, .46]], glass: [[-.62, 1.2], [-.5, 1.7], [.6, 1.72], [1.2, 1.18]], mass: 2100, power: 9.5, top: 42 };
+TYPES.ambulans = { ...TYPES.van, power: 9, top: 42 };
+TYPES.moto = { L: 2.15, W: 0.72, wb: 1.42, wr: 0.315, two: true, body: [[0, .2], [0, 1.1]], glass: [[0, 0], [0, 0], [0, 0], [0, 0]], mass: 210, power: 15, top: 56, H: 1.6 };
+for (const k in TYPES) TYPES[k].H ??= Math.max(...TYPES[k].body.map((q) => q[1]));
 export const VTYPES = TYPES;
 
 const paintCache = new Map();
@@ -40,6 +45,11 @@ const copTex = (() => {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#1240a0'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#f4f6f8'; g.fillRect(0, 0, 512, 9); g.fillRect(0, 119, 512, 9);
   g.font = 'italic 900 92px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('POLİS', 256, 69); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 })();
+const ambTex = (() => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); g.fillStyle = '#d31f26'; g.fillRect(0, 0, 512, 96); g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 7); g.fillRect(0, 89, 512, 7);
+  g.font = '900 66px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('AMBULANS', 256, 51); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+})();
+const ambMat = new THREE.MeshStandardMaterial({ map: ambTex, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
 const copMat = new THREE.MeshStandardMaterial({ map: copTex, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 });
 const lampOff = [new THREE.MeshStandardMaterial({ color: '#5a0d10', roughness: 0.25 }), new THREE.MeshStandardMaterial({ color: '#0d1f66', roughness: 0.25 })];
 const lampOn = [new THREE.MeshStandardMaterial({ color: '#5a0d10', emissive: '#ff1420', roughness: 0.25 }), new THREE.MeshStandardMaterial({ color: '#0d1f66', emissive: '#1c5cff', roughness: 0.25 })];
@@ -73,8 +83,15 @@ function windscreens(T) {
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); return g;
 }
+// motosiklet: boyalı depo/çamurluk/kuyruk, koyu şasi, motor, çatal, gidon, egzoz
+function motoParts() {
+  const B = (w, h, l, x, y, z, rx = 0) => new THREE.BoxGeometry(w, h, l).rotateX(rx).translate(x, y, z), C = (r, l, x, y, z, rx = 0, rz = 0, r2 = r) => new THREE.CylinderGeometry(r, r2, l, 10).rotateX(rx).rotateZ(rz).translate(x, y, z), E = (rx, ry, rz, x, y, z, a = 0) => new THREE.SphereGeometry(1, 14, 10).scale(rx, ry, rz).rotateX(a).translate(x, y, z);
+  const g = mergeGeos([E(0.15, 0.13, 0.29, 0, 0.86, -0.17, 0.12), E(0.12, 0.08, 0.25, 0, 0.82, 0.6, -0.2), B(0.13, 0.035, 0.34, 0, 0.665, -0.76, -0.12), E(0.13, 0.14, 0.12, 0, 0.97, -0.56), B(0.26, 0.14, 0.2, 0, 0.64, 0.24)]), glass = mergeGeos([B(0.25, 0.2, 0.012, 0, 1.13, -0.58, 0.5)]);
+  const trim = mergeGeos([B(0.3, 0.3, 0.38, 0, 0.46, -0.03), B(0.24, 0.15, 0.2, 0, 0.66, -0.06), B(0.24, 0.075, 0.6, 0, 0.8, 0.32, -0.03), B(0.07, 0.07, 0.62, 0.0, 0.7, -0.22, 0.45), ...[-1, 1].flatMap((q) => [C(0.026, 0.78, q * 0.085, 0.66, -0.6, 0.29), B(0.035, 0.06, 0.6, q * 0.1, 0.34, 0.42), C(0.022, 0.17, q * 0.29, 1.04, -0.42, 0, Math.PI / 2), C(0.035, 0.1, q * 0.17, 0.33, 0.1, 0, Math.PI / 2), B(0.12, 0.075, 0.02, q * 0.34, 1.2, -0.47)]), C(0.018, 0.5, 0, 1.03, -0.44, 0, Math.PI / 2), C(0.05, 0.62, 0.19, 0.4, 0.5, Math.PI / 2 - 0.12, 0, 0.038)]);
+  return { g, glass, trim, head: mergeGeos([E(0.09, 0.075, 0.04, 0, 0.97, -0.67)]), tail: mergeGeos([B(0.15, 0.05, 0.05, 0, 0.83, 0.84)]), plate: mergeGeos([new THREE.PlaneGeometry(0.24, 0.13).rotateX(-0.25).translate(0, 0.66, 0.86)]) };
+}
 function bodyParts(type) {
-  if (geoCache.has(type)) return geoCache.get(type);
+  if (geoCache.has(type)) return geoCache.get(type); if (type === 'moto') { const m = motoParts(); geoCache.set(type, m); return m; }
   const T = TYPES[type], W = T.W;
   // gövde profiline tekerlek kemerleri
   const pts = [];
@@ -100,7 +117,7 @@ function bodyParts(type) {
   bump(T.L / 2 - 0.08, 0.2); bump(-T.L / 2 + 0.08, 0.2);
   // B direği
   const pil = new THREE.BoxGeometry(W + 0.05, (T.glass[1][1] - T.glass[0][1]) * 0.95, 0.12); pil.translate(0, (T.glass[0][1] + T.glass[1][1]) / 2, -((T.glass[0][0] + T.glass[3][0]) / 2)); add(pil);
-  if (type === 'bus' || type === 'van') for (let k = 1; k < (type === 'bus' ? 7 : 3); k++) { const x = lerp(T.glass[0][0], T.glass[3][0], k / (type === 'bus' ? 7 : 3)); const p2 = new THREE.BoxGeometry(W + 0.05, T.glass[1][1] - T.glass[0][1], 0.1); p2.translate(0, (T.glass[0][1] + T.glass[1][1]) / 2, -x); add(p2); }
+  const vanlike = type === 'van' || type === 'ambulans'; if (type === 'bus' || vanlike) for (let k = 1; k < (type === 'bus' ? 7 : 3); k++) { const x = lerp(T.glass[0][0], T.glass[3][0], k / (type === 'bus' ? 7 : 3)); const p2 = new THREE.BoxGeometry(W + 0.05, T.glass[1][1] - T.glass[0][1], 0.1); p2.translate(0, (T.glass[0][1] + T.glass[1][1]) / 2, -x); add(p2); }
   // ızgara
   const grille = new THREE.BoxGeometry(W * 0.55, 0.22, 0.05); grille.translate(0, body[body.length - 2][1] - 0.05, -(T.L / 2 + 0.01)); add(grille);
   // aynalar
@@ -130,6 +147,10 @@ function bodyParts(type) {
     const ry = T.body[4][1] + 0.1; out.bar = mergeGeos([new THREE.BoxGeometry(1.16, 0.05, 0.26).translate(0, ry, 0.25), new THREE.BoxGeometry(0.16, 0.12, 0.24).translate(0, ry + 0.07, 0.25)]);
     out.lamps = [-1, 1].map((s) => new THREE.BoxGeometry(0.46, 0.12, 0.24).translate(s * 0.33, ry + 0.07, 0.25)); out.lampY = ry + 0.1;
   }
+  if (type === 'ambulans') {
+    const side = []; for (const q of [1, -1]) { const p = new THREE.PlaneGeometry(3.4, 0.5); p.rotateY(q * Math.PI / 2); p.translate(q * (W / 2 + 0.012), 1.08, 0.3); side.push(p); } out.livery = mergeGeos(side); out.livMat = ambMat;
+    const ry = 2.46; out.bar = new THREE.BoxGeometry(1.5, 0.05, 0.3).translate(0, ry, -1.2); out.lamps = [-1, 1].map((q) => new THREE.BoxGeometry(0.5, 0.14, 0.26).translate(q * 0.42, ry + 0.09, -1.2)); out.lampY = ry + 0.12; out.lampZ = -1.2;
+  }
   geoCache.set(type, out); return out;
 }
 function mergeGeos(list) {
@@ -156,6 +177,7 @@ function wheelGeo(r) {
 
 export const CAR_COLORS = ['#f2f2f2', '#f2f2f2', '#e9e9e9', '#141518', '#1d1e22', '#7d8187', '#a9adb2', '#c3c6c9', '#6b1218', '#1c3a6e', '#2f4a3c', '#b9a27a', '#4a2a3a', '#2a5d7a', '#8a8f6a', '#b5341f'];
 
+const SPORT_COLORS = ['#d3121c', '#f2b705', '#1450d2', '#0e0f12', '#f4f4f4', '#0b8f4d', '#ff5a00'];
 let _bs = null; const blobSq = () => (_bs ??= new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
 
 export class Vehicle {
@@ -172,13 +194,13 @@ export class Vehicle {
     const plate = new THREE.Mesh(parts.plate, plateMat);
     grp.add(body, glass, trim, head, tail, plate);
     if (parts.taxi) grp.add(new THREE.Mesh(parts.taxi, parts.taxiMat));
-    if (parts.livery) { this.lamps = parts.lamps.map((g, i) => new THREE.Mesh(g, lampOff[i])); this.glow = glowMat.map((m, i) => { const s = new THREE.Sprite(m); s.position.set(i ? 0.33 : -0.33, parts.lampY, 0.25); s.scale.setScalar(2.6); s.visible = false; return s; }); grp.add(new THREE.Mesh(parts.livery, copMat), new THREE.Mesh(parts.bar, trimMat), ...this.lamps, ...this.glow); }
+    if (parts.livery) { this.lamps = parts.lamps.map((g, i) => new THREE.Mesh(g, lampOff[i])); this.glow = glowMat.map((m, i) => { const s = new THREE.Sprite(m); s.position.set(i ? 0.33 : -0.33, parts.lampY, parts.lampZ ?? 0.25); s.scale.setScalar(2.6); s.visible = false; return s; }); grp.add(new THREE.Mesh(parts.livery, parts.livMat || copMat), new THREE.Mesh(parts.bar, trimMat), ...this.lamps, ...this.glow); }
     this.siren = false; this.flat = 0; this.pull = 0; this.out = null;
     this.wheels = [];
     this.parts = { body, glass, trim, head, tail, plate }; this.wheelMeshes = []; this._lod = -1;
     const wg = wheelGeo(T.wr), wgrp = new THREE.Group();
-    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const piv = new THREE.Group(); piv.position.set(sx * (T.W / 2 - 0.12), T.wr, sz * T.wb / 2);
+    for (const [sx, sz] of T.two ? [[0, -1], [0, 1]] : [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const piv = new THREE.Group(); piv.position.set(sx * (T.W / 2 - 0.12), T.wr, sz * T.wb / 2); if (T.two) piv.scale.x = 0.55;
       const spin = new THREE.Group(); const wm = new THREE.Mesh(wg, wheelMat); wm.castShadow = true; this.wheelMeshes.push(wm);
       spin.add(wm); piv.add(spin); wgrp.add(piv); this.wheels.push({ piv, spin, front: sz < 0 });
     }
@@ -189,9 +211,10 @@ export class Vehicle {
     this.vx = 0; this.vz = 0; this.speed = 0; this.steer = 0; this.spinA = 0;
     this.pitch = 0; this.roll = 0; this.bodyPitch = 0; this.bodyRoll = 0;
     this.R = Math.max(T.W, T.L) * 0.5; this.ai = null; this.player = false; this.crashT = 0; this.brake = false; this.damage = 0;
-    this.color = color;
+    this.color = color; this.hp = 100;
   }
   setSiren(on) { if (this.siren === on || !this.lamps) return; this.siren = on; this.lamps.forEach((m, i) => { m.material = (on ? lampOn : lampOff)[i]; }); this.glow.forEach((s) => { s.visible = on; }); }
+  setColor(c) { this.color = c; if (this.parts?.body && !this.wreck) this.parts.body.material = paint(c); }
   fwd() { return [-Math.sin(this.heading), -Math.cos(this.heading)]; }
   // mesafeye göre ayrıntı: uzak araçta küçük parçalar ve gölge kapanır
   lod(d, night) {
@@ -216,7 +239,9 @@ export class Vehicle {
     const k = Math.min(1, dt * 12); this.pitch += (tp - this.pitch) * k; this.roll += (tr - this.roll) * k;
     // gövde yalpası (süspansiyon)
     this.bodyPitch += ((-accel * 0.006) - this.bodyPitch) * Math.min(1, dt * 6);
-    this.bodyRoll += ((lat * 0.012) - this.bodyRoll) * Math.min(1, dt * 6);
+    // motosiklet virajın içine yatar, araba dışına
+    if (T.two) { this.yr = (this.yr || 0) + ((dt > 0 ? angDiff(this.h0 ?? this.heading, this.heading) / dt : 0) - (this.yr || 0)) * Math.min(1, dt * 8); this.h0 = this.heading; this.bodyRoll += (clamp(Math.atan(this.speed * this.yr / 9.81), -0.72, 0.72) + (this.stand ? 0.16 : 0) - this.bodyRoll) * Math.min(1, dt * 6); }
+    else this.bodyRoll += ((lat * 0.012) - this.bodyRoll) * Math.min(1, dt * 6);
     this.mesh.position.set(this.x, this.y, this.z);
     this.mesh.rotation.set(this.pitch + this.bodyPitch, this.heading, this.roll + this.bodyRoll, 'YXZ');
     // tekerlekler
@@ -224,17 +249,17 @@ export class Vehicle {
     for (const wh of this.wheels) { wh.spin.rotation.x = this.spinA; if (wh.front) wh.piv.rotation.y = -this.steer * 0.9; }
     this.tailMat.emissiveIntensity = (this.brake ? 3 : 0.15) + this.sys.night * 1.2;
   }
-  remove() { this.sys.scene.remove(this.mesh); this.tailMat.dispose(); const a = this.sys.list; a.splice(a.indexOf(this), 1); }
+  remove() { this.gone = true; this.sys.scene.remove(this.mesh); this.tailMat.dispose(); const a = this.sys.list; a.splice(a.indexOf(this), 1); for (const k in this.parts) if (this.parts[k].own) this.parts[k].geometry.dispose(); }
 }
 
 export class Traffic {
   constructor(world, scene, Q) {
     this.w = world; this.scene = scene; this.Q = Q; this.list = []; this.night = 0;
-    this.parkSlots = new Set(); this.sirens = [];
+    this.parkSlots = new Set(); this.sirens = []; this.glassMat = glassMat;
   }
   add(type, color, x, z, h) { const v = new Vehicle(this, type, color, x, z, h); this.list.push(v); return v; }
-  randomType() { const r = Math.random(); return r > 0.975 ? 'police' : r < 0.16 ? 'taxi' : r < 0.22 ? 'van' : r < 0.25 ? 'bus' : r < 0.48 ? 'hatch' : r < 0.62 ? 'suv' : 'sedan'; }
-  colorFor(type) { return type === 'police' ? '#f4f6f8' : type === 'taxi' ? '#f3c316' : type === 'bus' ? '#2d5fa8' : type === 'van' ? (Math.random() < 0.6 ? '#f2f2f2' : '#f3c316') : CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)]; }
+  randomType() { const r = Math.random(); return r > 0.975 ? 'police' : r > 0.968 ? 'ambulans' : r > 0.945 ? 'sport' : r > 0.9 ? 'pickup' : r > 0.8 ? 'moto' : r < 0.16 ? 'taxi' : r < 0.22 ? 'van' : r < 0.25 ? 'bus' : r < 0.48 ? 'hatch' : r < 0.62 ? 'suv' : 'sedan'; }
+  colorFor(type) { return type === 'police' ? '#f4f6f8' : type === 'taxi' ? '#f3c316' : type === 'bus' ? '#2d5fa8' : type === 'ambulans' ? '#f6f7f8' : type === 'sport' ? SPORT_COLORS[Math.floor(Math.random() * SPORT_COLORS.length)] : type === 'van' ? (Math.random() < 0.6 ? '#f2f2f2' : '#f3c316') : CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)]; }
 
   spawnMoving(px, pz, camDir) {
     const nodes = this.w.nodesNear(px, pz, 420);
@@ -265,9 +290,9 @@ export class Traffic {
       const d = Math.hypot(x - px, z - pz); if (d < 50 || d > 180) continue;
       if (Math.min(t * L, (1 - t) * L) < 6) continue;
       if (this.w.insideBuilding(x, z) || this.list.some((v) => Math.hypot(v.x - x, v.z - z) < 6)) continue;
-      const type = Math.random() < 0.4 ? 'hatch' : Math.random() < 0.6 ? 'sedan' : Math.random() < 0.7 ? 'suv' : 'van';
+      const type = Math.random() < 0.38 ? 'hatch' : Math.random() < 0.52 ? 'sedan' : Math.random() < 0.5 ? 'suv' : Math.random() < 0.42 ? 'van' : Math.random() < 0.5 ? 'moto' : Math.random() < 0.7 ? 'pickup' : 'sport';
       const v = this.add(type, this.colorFor(type), x, z, Math.atan2(-ux * sd, -uz * sd));
-      v.parked = key; this.parkSlots.add(key); v.place(0);
+      v.parked = key; if (v.T.two) v.stand = true; this.parkSlots.add(key); v.place(0);
       return v;
     }
   }
@@ -309,12 +334,12 @@ export class Traffic {
     const [fx, fz] = v.fwd();
     const obst = (ox, oz, len, wid) => { const dx = ox - v.x, dz = oz - v.z, ah = dx * fx + dz * fz, sd = Math.abs(dx * -fz + dz * fx); return ah > 0 && ah < len && sd < wid ? ah : -1; };
     for (const o of this.list) {
-      if (o === v) continue;
+      if (o === v || Math.abs(o.y - v.y) > 4) continue;
       const ah = obst(o.x, o.z, 22, 2.3);
       if (ah > 0) target = Math.min(target, Math.max(0, (ah - v.T.L / 2 - o.T.L / 2 - 2.5) * 0.9));
     }
-    if (!player.vehicle) { const ah = obst(player.x, player.z, 14, 2); if (ah > 0) target = Math.min(target, Math.max(0, ah - 5)); }
-    for (const pd of this.peds || []) { if (pd.knock > 0) continue; const ah = obst(pd.x, pd.z, 10, 1.7); if (ah > 0) target = Math.min(target, Math.max(0, ah - 4)); }
+    if (!player.vehicle && Math.abs(player.y - v.y) < 4) { const ah = obst(player.x, player.z, 14, 2); if (ah > 0) target = Math.min(target, Math.max(0, ah - 5)); }
+    for (const pd of this.peds || []) { if (pd.knock > 0 || pd.ride) continue; const ah = obst(pd.x, pd.z, 10, 1.7); if (ah > 0) target = Math.min(target, Math.max(0, ah - 4)); }
     const acc = clamp(target - v.speed, -9 * dt, 2.6 * dt);
     v.brake = acc < -2 * dt || target < 0.5;
     v.speed = Math.max(0, v.speed + acc);
@@ -352,9 +377,9 @@ export class Traffic {
     const onGround = v.y <= w.ground(v.x, v.z, v.y + 1) + 0.12;
     let accel = 0;
     if (onGround) {
-      const top = T.top * (v.flat ? 0.3 : 1);
+      const top = T.top * (v.flat ? 0.3 : 1) * (1 + (v.tune || 0) * 0.1), power = T.power * (1 + (v.tune || 0) * 0.16) * (v.hp < 30 ? 0.65 : 1);
       if (v.flat && Math.abs(fwdV) > top) fwdV -= Math.sign(fwdV) * 7 * dt; // patlak lastik
-      if (inp.f > 0) accel = fwdV < -0.5 ? 16 : T.power * inp.f * (1 - clamp(fwdV / top, 0, 1) ** 2);
+      if (inp.f > 0) accel = fwdV < -0.5 ? 16 : power * inp.f * (1 - clamp(fwdV / top, 0, 1) ** 2);
       else if (inp.f < 0) accel = fwdV > 0.5 ? -16 * -inp.f : -5 * -inp.f * (fwdV > -10 ? 1 : 0);
       else accel = -Math.sign(fwdV) * Math.min(Math.abs(fwdV) / dt, 1.4 + Math.abs(fwdV) * 0.02);
       if (inp.hand) accel -= Math.sign(fwdV) * Math.min(Math.abs(fwdV) / dt, 10);
@@ -362,7 +387,7 @@ export class Traffic {
       fwdV += accel * dt;
       fwdV -= fwdV * Math.abs(fwdV) * 0.0009 * dt * 10; // hava direnci
       // yanal tutuş
-      const grip = inp.hand ? 1.6 : 9 - clamp(Math.abs(fwdV) / 10, 0, 3);
+      const grip = inp.hand ? (T.two ? 3.2 : 1.6) : (9 - clamp(Math.abs(fwdV) / 10, 0, 3)) * (this.grip ?? 1) * (v.flat ? 0.55 : 1);
       latV *= Math.exp(-grip * dt);
       const maxSteer = 0.62 / (1 + Math.abs(fwdV) * 0.05);
       v.steer += (inp.s * maxSteer - v.steer) * Math.min(1, dt * (inp.s ? 5 : 8));
@@ -378,7 +403,7 @@ export class Traffic {
     if (hit) {
       const vn = v.vx * hit.nx + v.vz * hit.nz;
       if (vn < 0) { v.vx -= vn * hit.nx * 1.3; v.vz -= vn * hit.nz * 1.3; v.vx *= 0.8; v.vz *= 0.8; }
-      v.lastHit = -vn;
+      v.lastHit = -vn; v.hitN = hit;
     } else v.lastHit = 0;
     v.place(dt, accel, -latV + fwdV * v.steer * 0.3);
   }

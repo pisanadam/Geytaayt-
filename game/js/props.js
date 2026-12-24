@@ -1,4 +1,5 @@
 // Sokak donatısı: ağaçlar, sokak lambaları (gece ışık havuzları), bordürler, köprüler.
+import { snowy } from './terrain.js';
 import * as THREE from 'three';
 import { CHUNK, DRIVE, hash, pip, closestOnSeg, FBuf, fastBounds } from './world.js';
 import { mulberry } from './textures.js';
@@ -81,6 +82,7 @@ export class Props {
     this.metalMat = new THREE.MeshStandardMaterial({ name: 'p_metalMat', vertexColors: true, roughness: 0.45, metalness: 0.6 });
     this.concreteMat = new THREE.MeshStandardMaterial({ name: 'p_concreteMat', vertexColors: true, roughness: 0.9 });
     this.lampMat = new THREE.MeshStandardMaterial({ name: 'p_lampMat', color: '#fff4dd', emissive: '#ffd9a0', emissiveIntensity: 0.1, roughness: 0.3 });
+    snowy(this.treeMat); snowy(this.concreteMat);
     this.poolMat = new THREE.MeshBasicMaterial({ name: 'p_poolMat', map: poolTex(), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: true });
     this.deckMat = new THREE.MeshStandardMaterial({ name: 'p_deckMat', color: '#4a4a4c', roughness: 0.9 });
     this.markMat = new THREE.MeshStandardMaterial({ name: 'p_markMat', color: '#dcdcd2', roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });

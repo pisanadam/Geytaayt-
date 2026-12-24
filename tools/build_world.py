@@ -89,8 +89,14 @@ BRANDS = [
     (r'şekerbank', 'Şekerbenk'), (r'albaraka', 'Elbereket'), (r'makro', 'Makrom'), (r'evkur', 'Evkür'),
     (r'adese', 'Adeze'), (r'koçtaş', 'Koçtaşş'), (r'bauhaus', 'Bauhauz'), (r'popeyes', 'Popayz'),
     (r'little caesars', 'Küçük Sezar'), (r'pizza hut', 'Pizza Kulübe'), (r'burger ?king', 'Burger Kral'),
-    (r'kahve dünyası', 'Kahve Evreni'), (r'mado', 'Madoş'), (r'defacto', 'DeFakto'), (r'english home', 'İnglış Hom'),
+    (r'kahve dünyası', 'Kahve Evreni'), (r'mado', 'Madoş'), (r'english home', 'İnglış Hom'),
     (r'boyner', 'Boynır'), (r'decathlon', 'Dekatlon'), (r'a ?101', 'A102'), (r'ptt', 'PTT'),
+    # ikinci tur: oyunda içine girilen dükkânlarda gerçek marka adı kalmasın
+    (r"^arby", "Arbi's"), (r'sbarro', 'Zbarro'), (r'köfteci yusuf', 'Köfteci Yunus Usta'), (r'köfteci ramiz', 'Köfteci Remzi'), (r'maydanoz döner', 'Dereotu Döner'),
+    (r'tavuk dünyası', 'Tavuk Evreni'), (r'pizza time', 'Pizza Vakti'), (r'öncü döner', 'Önden Döner'), (r'^bp$', 'BiPi'), (r'aytemiz', 'Aytemuz'), (r'lukoil', 'Lukoyul'), (r'^total', 'Totaal'),
+    (r'^kiler$', 'Kiley'), (r'^hsbc', 'HSBÇ'), (r'finansbank', 'Finansbenk'), (r'kuveyt', 'Küveyt Türk'), (r'türkiye finans', 'Türkiye Finanz'), (r'^ykb', 'YKP ATM'), (r'halk banks', 'Kalkbank'), (r'tarım kredi', 'Tarım Kredili Market'),
+    (r'deichmann', 'Dayhman'), (r'hummel', 'Hammal Spor'), (r'defakto|defacto', 'DeFiko'), (r'fenerium', 'Fenerimsi'), (r'^mavi$', 'Mavimsi'), (r'polo assn', 'U.S. Bolo'), (r'adidas', 'Adibas'), (r'^nike', 'Nayk'), (r'penti', 'Pentik'), (r'istinye park', 'Esenboğa Park'),
+    (r'cineverse|cinemaximum', 'Sinevers'), (r'macfit', 'MAKFit'), (r'renault', 'Röno'), (r'hyundai', 'Hündür Oto'), (r'medical park', 'Medikal Bahçe Hastanesi'), (r'lokman hekim.*hastane', 'Lokman Dede Hastanesi'), (r'lokman hekim', 'Lokman Dede'), (r'arçelik', 'Arçenik Servis'), (r'golden gross', 'Altın Gros'), (r'samsung', 'Samsun G'), (r'^reeder', 'Okur Telefon'), (r'vestel', 'Vestil Servis'), (r'^karaca$', 'Karacan'), (r'atasun optik', 'Atagün Optik'), (r'^mondi$', 'Mondu'), (r'^nt$', 'Entel Kitap'),
 ]
 def norm(s): return s.replace('İ', 'i').replace('I', 'ı').lower().strip()
 def rename(name, brand):

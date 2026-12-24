@@ -1,4 +1,5 @@
 // Binalar: cephe atlası gölgelendiricisi, kiremit/düz çatılar, balkonlar, çatı eşyaları, dükkan tabelaları, cami kubbe/minare.
+import { snowy } from './terrain.js';
 import * as THREE from 'three';
 import { hash, pip, closestOnSeg, FBuf, fastBounds } from './world.js';
 import { FACADE, textCanvas, canvasTex } from './textures.js';
@@ -107,6 +108,7 @@ export class Buildings {
     this.glassMat.customProgramCacheKey = () => 'cam-v1';
     this.railMat = new THREE.MeshStandardMaterial({ name: 'b_railMat', map: railTex(), alphaTest: 0.5, side: THREE.DoubleSide, color: '#4a4a4a', roughness: 0.45, metalness: 0.6 });
     this.signMat = new THREE.MeshStandardMaterial({ name: 'b_signMat', map: signs.tex, roughness: 0.5, emissive: '#ffffff', emissiveMap: signs.tex, emissiveIntensity: 0.05 });
+    for (const m of [this.flatMat, this.tileMat, this.propMat]) snowy(m);
     this.poiSignCache = new Map();
   }
 

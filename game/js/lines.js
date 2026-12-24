@@ -76,7 +76,7 @@ export const SAY = {
   air: ['Şüpheliyi gördük, takipteyiz!', 'Havadan görüyoruz, kaçacak yerin yok!'],
 };
 export const COLN = { '#f2f2f2': 'Beyaz', '#e9e9e9': 'Beyaz', '#141518': 'Siyah', '#1d1e22': 'Siyah', '#7d8187': 'Gri', '#a9adb2': 'Gri', '#c3c6c9': 'Gümüş', '#6b1218': 'Bordo', '#7a1018': 'Bordo', '#1c3a6e': 'Lacivert', '#2f4a3c': 'Yeşil', '#b9a27a': 'Bej', '#4a2a3a': 'Mor', '#2a5d7a': 'Mavi', '#8a8f6a': 'Haki', '#b5341f': 'Kırmızı', '#f3c316': 'Sarı', '#2d5fa8': 'Mavi' };
-export const TYPEN = { sedan: 'araba', hatch: 'araba', suv: 'cip', van: 'minibüs', bus: 'otobüs', taxi: 'taksi', police: 'polis arabası' };
+export const TYPEN = { sedan: 'araba', hatch: 'araba', suv: 'cip', van: 'minibüs', bus: 'otobüs', taxi: 'taksi', police: 'polis arabası', sport: 'araba', pickup: 'kamyonet', moto: 'motor', ambulans: 'ambulans', heli: 'helikopter' };
 // "Beyaz araba," gibi seslenme; polis arabasıysa rengi söylenmez
 export const carCall = (color, type) => (type === 'police' ? 'Polis arabası,' : `${COLN[color] || 'Hey'} ${TYPEN[type] || 'araba'},`);
 export const CALLS = ['Hey sen,', 'Polis arabası,', 'Mavi otobüs,', 'Sarı taksi,', 'Beyaz minibüs,', 'Sarı minibüs,', ...['Beyaz', 'Siyah', 'Gri', 'Gümüş', 'Bordo', 'Lacivert', 'Yeşil', 'Bej', 'Mor', 'Mavi', 'Haki', 'Kırmızı'].flatMap((c) => [c + ' araba,', c + ' cip,'])];

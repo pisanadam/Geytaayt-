@@ -6,6 +6,12 @@ const GREEN = { park: 255, grass: 235, pitch: 255, play: 200, cem: 150, wood: 17
 const MIXED = { res: [0, 75, 70], farm: [0, 0, 40] };
 const PAVED = { parking: [255, 0], school: [120, 120], hosp: [60, 200], com: [80, 170], cons: [0, 0], ind: [90, 60], mil: [0, 0] };
 
+// kar örtüsü: zemin, çatılar ve ağaçlar aynı değeri kullanır
+export const SNOW = { value: 0 };
+export function snowy(m) {
+  const old = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { old?.call(m, sh, r); sh.uniforms.uSnow = SNOW; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (uSnow > .001) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .86, .92), uSnow * .92 * smoothstep(.3, .75, dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz))));'); };
+  const key = m.customProgramCacheKey; m.customProgramCacheKey = () => 'kar|' + (key ? key.call(m) : ''); return m;
+}
 export class Terrain {
   constructor(world, scene, Q, T) {
     this.w = world; this.scene = scene; this.Q = Q; this.T = T;
@@ -25,7 +31,7 @@ export class Terrain {
     const shared = {
       tAsph: { value: T.asph }, tAsphN: { value: T.asphN }, tPave: { value: T.pave }, tPaveN: { value: T.paveN },
       tGrass: { value: T.grass }, tGrassN: { value: T.grassN }, tSoil: { value: T.soil }, tSoilN: { value: T.soilN },
-      uWet: { value: 0 },
+      uWet: { value: 0 }, uSnow: SNOW,
     };
     this.shared = shared;
     this.patch = (sh) => {
@@ -35,7 +41,7 @@ export class Terrain {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTW = (modelMatrix * vec4(position,1.)).xz; vMUv = uv;');
       sh.fragmentShader = (this.Q.lq ? '#define TLQ\n' : '') + sh.fragmentShader
         .replace('#include <common>', `#include <common>
-uniform sampler2D tMask, tAsph, tAsphN, tPave, tPaveN, tGrass, tGrassN, tSoil, tSoilN; uniform float uWet;
+uniform sampler2D tMask, tAsph, tAsphN, tPave, tPaveN, tGrass, tGrassN, tSoil, tSoilN; uniform float uWet, uSnow;
 varying vec2 vTW; varying vec2 vMUv;
 float th(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float tn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(th(i),th(i+vec2(1,0)),f.x), mix(th(i+vec2(0,1)),th(i+vec2(1,1)),f.x), f.y); }
@@ -68,6 +74,7 @@ wa = B4.x; wp = B4.y; wg = B4.z; ws = B4.w;
 float sum = wa + wp + wg + ws + paint + 1e-4;
 diffuseColor.rgb = (cA * wa + cP * wp + cG * wg + cS * ws + vec3(.78, .77, .72) * paint) / sum;
 diffuseColor.rgb *= mix(1., .55, uWet * (wa + wp) / sum);
+if (uSnow > .001) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9) * (.86 + macro * .16), smoothstep(0., .75, uSnow * 1.5 - macro * .55) * mix(.95, .38 + .3 * tn(vTW * .8), (wa + paint) / sum));
 tRough = (.86 * wa + .78 * wp + .95 * wg + .98 * ws + .55 * paint) / sum;
 tRough = mix(tRough, .18, uWet * (wa + wp + paint) / sum);
 #ifdef TLQ

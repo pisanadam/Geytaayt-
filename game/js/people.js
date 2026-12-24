@@ -2,7 +2,7 @@
 // yürüyüş hıza göre değişir, ayaklar yokuşa basar, geçişler yumuşatılır.
 import * as THREE from 'three';
 import { BODY, personMesh, blobMat } from './body.js';
-import { gait, stride, stand, arm, leg, fist, look, zero, STYLES, ss, cl, mix } from './motion.js';
+import { gait, stride, stand, rideBike, arm, leg, fist, look, zero, STYLES, ss, cl, mix } from './motion.js';
 import { makeLook, CLIPS } from './human.js';
 
 export { blobMat };
@@ -13,9 +13,9 @@ const HERO = { rig: 'M', parts: ['t_mont', 'b_kot', 'h_0', 's_short01'], face: 0
 /** opt: { seed, kind, female, hero, skin, hair, top, bottom, shoe, height, lod, blob } */
 export function makePerson(opt = {}) {
   const seed = opt.seed ?? Math.random(); let L, sy = 1, sx = 1;
-  if (opt.hero) { L = { ...HERO, skin: opt.skin, hair: opt.hair, top: opt.top, bottom: opt.bottom, shoe: opt.shoe, acc: '#333333' }; sx = sy = (opt.height || 1.78) / (BODY.rigs.M.tall); }
-  else { const k = makeLook(seed, opt.kind || ((opt.female ?? seed * 7 % 1 < 0.5) ? (seed * 13 % 1 < 0.16 ? 'granny' : 'woman') : seed * 13 % 1 < 0.18 ? 'elder' : 'man')); L = { ...k, ...k.C }; sx = k.sx; sy = k.sy; }
-  const { mesh, bones, R } = personMesh(L, { lod: opt.lod || 0, morph: !!opt.hero }), grp = new THREE.Group(); grp.add(mesh); mesh.scale.set(sx, sy, sx);
+  if (opt.hero) { L = { acc: '#333333', ...HERO, ...opt }; sy = (opt.height || 1.78) / BODY.rigs[L.rig].tall; sx = sy * (opt.wide || 1); }
+  else if (opt.look) { L = { ...opt.look }; sx = sy = opt.look.sy || 1; } else { const k = makeLook(seed, opt.kind || ((opt.female ?? seed * 7 % 1 < 0.5) ? (seed * 13 % 1 < 0.16 ? 'granny' : 'woman') : seed * 13 % 1 < 0.18 ? 'elder' : 'man')); L = { ...k, ...k.C }; sx = k.sx; sy = k.sy; }
+  const { mesh, bones, R } = personMesh(L, { lod: opt.lod || 0, morph: !!(opt.hero || opt.look) }), grp = new THREE.Group(); grp.add(mesh); mesh.scale.set(sx, sy, sx);
   grp.userData = { bones, R, st: STYLES[L.rig], s: sy, female: L.rig === 'W' || L.rig === 'G', phase: Math.random(), v: 0, r: 0, t: Math.random() * 9, idle: 'idle', idleT: 0, A: { q: Q(), p: new THREE.Vector3() }, B: { q: Q(), p: new THREE.Vector3() }, k: 0, kd: 5, mode: 'walk', yo: 0, yr: 0, h0: null, land: 0, guard: 0, blink: 2, talk: 0 };
   R.k_ ??= L.rig; R.seat ??= L.rig === 'K' ? 0.46 : 0.45;
   if (opt.blob ?? PCFG.blob) { const b = new THREE.Mesh(blobGeo, blobMat()); b.position.y = 0.035; b.renderOrder = 1; grp.add(b); }
@@ -52,7 +52,7 @@ export function animate(p, dt, v, mode = 'walk', env = null) {
     const f = cl((env?.vy || 0) / 4.8, -1.2, 1), t = ss(-0.9, 0.6, f), S = R.stand / 1.01; stand(b, R, { lean: 0.1 + 0.08 * t, y: 0.02, heel: { L: -0.3, R: -0.5 } }); const lift = 0.1 + 0.22 * t; tuck(b, R, S, lift, t, V); for (const s of ['L', 'R']) arm(b, R, s, (s === 'L' ? -1 : 1) * (0.36 + 0.06 * t), 1.12 + 0.2 * t, s === 'L' ? -0.24 : 0.02, 0.9, -0.4, 0.5); u.air = 1;
   } else {
     if (u.air) { u.air = 0; u.land = env?.land ?? 0.6; }
-    const S = mix(stride(R, Math.max(V, 0.3), 0), stride(R, Math.max(V, 1.5), 1), u.r); u.phase = (u.phase + dt * V / S) % 1;
+    const S = mix(stride(R, Math.max(V, 0.3), 0), stride(R, Math.max(V, 1.5), 1), u.r); u.phase = (u.phase + dt * V / S * (env?.rev ? -1 : 1) + 1) % 1;
     if (u.mode === 'guard') { clip(u, 'guard', u.t / 1.1 % 1); u.idleT = 0; }
     else {
       if (w < 0.999) { // boş duruş: arada başka bir rahat duruşa geçer
@@ -91,3 +91,25 @@ export function punchPose(p, k, side) {
 }
 /** teslim: eller yukarı */
 export function handsUp(p) { const u = p.userData, { bones: b, R } = u; u.hu = Math.min(1, (u.hu || 0) + 0.09); save(b, u.B); for (const s of ['L', 'R']) arm(b, R, s, (s === 'L' ? -1 : 1) * 0.3, 1.74, -0.1, 1, -0.2, 0.05, 1, 0, 0.3, 0); blend(b, u.B, 1 - ss(0, 1, u.hu)); }
+
+// ---------------------------------------------------------------- silah, eğilme, motosiklet, paraşüt (animate'ten sonra çağrılır)
+export function crouchPose(p, k) { const u = p.userData; if (k > 0.01) crouch(u.bones, u.R, 0.34 * k * u.R.stand); }
+/** o: { k: kaldırma 0..1, pitch, tw: nişanın gövdeye göre yönü (sola +), hold, rec: geri tepme, rel: doldurma 0..1 }. Dönen: namlunun [pitch, yaw]'ı (gövde uzayında) ya da null */
+export function gunPose(p, o) {
+  const { bones: b, R } = p.userData, k = ss(0, 1, o.k), H = o.hold, tw = o.tw, rf = H === 'rifle' || H === 'rpg', long = rf ? 1 : 0; if (!long && k < 0.01) { fist(b, 'R', 1); return null; }
+  save(b, p.userData.B); const pt = mix(-0.42 * long, o.pitch, k) + (o.rec || 0) * 0.05, yw = mix(0.85 * long, tw, k), off = rf ? -0.42 * k : -0.12 * k, c = Math.cos(yw), s = Math.sin(yw), cp = Math.cos(pt), sp = Math.sin(pt), a = [-s * cp, sp, -c * cp], r = [c, 0, -s], T = tw * k;
+  b.spine.rotation.y += T * 0.42 + off * 0.5; b.chest.rotation.y += T * 0.45 + off * 0.5; b.chest.rotation.x += o.pitch * 0.2 * k; look(b, (T * 0.13 - off) * 1.05, o.pitch * 0.62 * k - 0.08 * long * k, rf ? -0.12 * k : 0);
+  const back = (o.rec || 0) * 0.035, crx = b.hips.position.y - R.stand, S = [b.hips.position.x * 0.8 + a[0] * -back, 1.44 + crx / R.k + sp * 0.02, b.hips.position.z - R.L.hips.z + a[2] * -back], at = (f, q, y) => [S[0] + a[0] * f + r[0] * q, S[1] + a[1] * f + y, S[2] + a[2] * f + r[2] * q];
+  let g, l; if (H === 'pistol') { g = at(0.47, 0.035, -0.02); l = at(0.45, -0.035, -0.065); } else if (H === 'ball') { g = at(-0.12, 0.28, 0.2); l = at(0.38, -0.12, 0.02); } else if (H === 'rpg') { g = at(0.2, 0.17, -0.03); l = at(0.4, 0.13, -0.05); } else { g = at(0.215, 0.125, -0.07); l = at(0.54, 0.06, -0.07); }
+  if (long && k < 1) { const lg = [0.14, 1.07, -0.19], ll = [-0.09, 0.945, -0.41]; for (let i = 0; i < 3; i++) { g[i] = mix(lg[i], g[i], k); l[i] = mix(ll[i], l[i], k); } }
+  if (o.rel > 0) { const q = Math.sin(Math.PI * cl(o.rel, 0, 1)); for (const [i, v] of [[0, -0.12], [1, 1.03], [2, -0.2]]) l[i] = mix(l[i], v, q); }
+  arm(b, R, 'R', ...g, rf ? 0.8 : 0.45, rf ? -0.75 : -1, 0.25, 0, rf ? 0.2 : 0, 0, 0); arm(b, R, 'L', ...l, 0.35, -1, 0.1, 0, 0, 0, 0.3); fist(b, 'R', 1); fist(b, 'L', o.rel > 0 ? 0.4 : 0.85); if (!long) blend(b, p.userData.B, 1 - k); return k > 0.5 || long ? [pt, yw] : null;
+}
+export function ridePose(p, s) { const u = p.userData; u.k = 0; u.mode = 'ride'; p.children[0].position.y = 0; p.children[0].rotation.z = 0; rideBike(u.bones, u.R, s); }
+/** serbest düşüş (k = 0) → paraşüt (k = 1) */
+export function skyPose(p, t, k, steer = 0) {
+  const u = p.userData, { bones: b, R } = u, q = Math.sin(t * 9) * 0.03; u.k = 0; u.mode = 'sky'; p.children[0].position.y = 0; zero(b, R); stand(b, R, { lean: -0.18 * (1 - k) + 0.05 * k, w: 0.16 });
+  for (const s of ['L', 'R']) { const g = s === 'L' ? -1 : 1; leg(b, R, s, g * mix(0.26, 0.11, k), mix(0.16, 0.12 + 0.03 * g, k), mix(0.36, 0.05 + 0.05 * g, k), -0.9, 0.2, 0.15); arm(b, R, s, g * mix(0.62, 0.24, k), mix(1.5 + q, 1.86 - 0.12 * Math.max(0, steer * g), k), mix(-0.22, -0.06, k), 0.6, -0.8, 0.3); fist(b, s, k); } look(b, steer * -0.3, mix(0.35, -0.12, k));
+}
+/** özçekim: sağ kol öne-yukarı uzanır */
+export function selfiePose(p) { const { bones: b, R } = p.userData; arm(b, R, 'R', 0.2, 1.62, -0.55, 0.7, -0.8, 0.2, 0); fist(b, 'R', 0.7); arm(b, R, 'L', -0.24, 1.34, -0.3, 0.8, -0.7, 0.2, 0, 0.3, 0, 0.6); look(b, 0.08, 0.04, 0.1); const m = p.children[0].morphTargetInfluences; if (m) m[1] = 0.25; }
